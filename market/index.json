@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "title": {
+    "en": "xyonium DSH plugins",
+    "zh": "xyonium 的 DSH 插件"
+  },
+  "description": {
+    "en": "Plugins for DeepSeek Harness that proxy the official Google Antigravity CLI as a subagent.",
+    "zh": "把官方 Google Antigravity CLI 接成 DeepSeek Harness 子代理的插件。"
+  },
+  "metadata": {
+    "categories": {
+      "subagent": {
+        "title": {
+          "en": "Subagents",
+          "zh": "子代理"
+        }
+      }
+    },
+    "labels": {},
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "dsh-subagent-agy-slots",
+      "title": {
+        "en": "Antigravity Subagent (agy slots)",
+        "zh": "Antigravity 子代理（agy 多槽位）"
+      },
+      "description": {
+        "en": "Delegate a task to the official `agy` CLI and pick the account slot, model and reasoning effort per call.",
+        "zh": "把任务委派给官方 `agy`，每次调用可选账号槽位、模型与推理强度。"
+      },
+      "author": "xyonium",
+      "homepage": "https://github.com/xyonium/dsh-subagent-agy-slots",
+      "repository": {
+        "url": "https://github.com/xyonium/dsh-subagent-agy-slots"
+      },
+      "metadata": {
+        "category": "subagent",
+        "keywords": [
+          "antigravity",
+          "agy",
+          "subagent",
+          "gemini"
+        ],
+        "labels": [],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1796560710,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {}
+        }
+      ]
+    }
+  ]
+}
