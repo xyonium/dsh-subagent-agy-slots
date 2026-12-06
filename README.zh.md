@@ -60,6 +60,9 @@ cd gacc-install
 ./bin/agy-acc 2 --check        # HOME、出口端口、登录态、MCP 配置，一屏看完
 ```
 
+> 这些命令在普通 shell 里跑，不要从正在运行的槽位内部跑：`usage`/`models` 也会拿槽位锁，
+> 槽位被占用时 5 秒后直接报 busy（`AGY_SLOT_LOCK_WAIT_META`）。
+
 `usage` 报 `Please sign in` 就是缺 CLI 凭据（只登 Antigravity GUI 不算）。
 
 ### 4. 装这个组合包
@@ -188,6 +191,7 @@ antigravity 工具
 | 子代理里没有 MCP 工具 | 先 `agy-acc <槽位> --check`；内网 MCP 域名要用 `NO_PROXY` 绕过 relay（gacc 自带合理默认值）。 |
 | `agy` 在代理后卡住 | `agy` 是 Go 程序：认 `socks5://`，不认 `socks5h://`。 |
 | 槽位显示忙 | 另一个 `agy` 持锁；用 `AGY_SLOT_LOCK_WAIT` / `AGY_SLOT_LOCK=0` 调。 |
+| `agy-acc N usage` 直接退 1 说 busy | 该槽位正在跑任务；只读查询最多等 `AGY_SLOT_LOCK_WAIT_META`（5 秒）。 |
 
 ## 相关
 

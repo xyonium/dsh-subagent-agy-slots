@@ -67,6 +67,9 @@ Log in once per slot:
 ./bin/agy-acc 2 --check        # HOME, egress port, login state, MCP config — one screen
 ```
 
+> Run these from a normal shell, not from inside a running slot: `usage`/`models` take the slot
+> lock and fail after 5 s with "slot busy" while another `agy` holds it (`AGY_SLOT_LOCK_WAIT_META`).
+
 `usage` failing with `Please sign in` means the CLI token is missing (logging in to the Antigravity
 GUI is not enough).
 
@@ -203,6 +206,7 @@ Practical consequences:
 | MCP tools missing inside the child | `agy-acc <slot> --check`; internal MCP hosts must bypass the relay via `NO_PROXY` (gacc ships sane defaults). |
 | `agy` hangs behind a proxy | `agy` is Go: it accepts `socks5://` but not `socks5h://`. |
 | Slot "busy" for minutes | Another `agy` holds the slot lock; `AGY_SLOT_LOCK_WAIT` / `AGY_SLOT_LOCK=0` control it. |
+| `agy-acc N usage` exits 1 with "busy" | the slot is running a task; read-only queries wait `AGY_SLOT_LOCK_WAIT_META` (5 s) only. |
 
 ## Related
 
