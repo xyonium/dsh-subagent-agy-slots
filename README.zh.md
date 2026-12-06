@@ -92,6 +92,19 @@ dsh plugin --profile web add dsh-subagent-agy-slots
 `slots` 下每个 key 会注册成一个 provider（`agy-2`、`agy-4`…），并且必须在 `agy-acc` 里存在对应槽位
 （即 `$AGSW_HOME/slots/<key>`）。`command: agy` 时这些 key 只是 provider 名字，所有调用都落到同一个账号。
 
+**只有一个账号？`slots` 整个省掉。** 插件会注册一个隐式 provider（`agy-default`），并且**不注入**
+`AGY_SLOT`，工具不带 `slot` 参数也能用：
+
+```yaml
+- id: subagent-agy
+  name: 'dsh-subagent-agy-slots'
+  config:
+    command: agy
+```
+
+> `agy-acc` 需要 `AGY_SLOT`，所以「`slots` 为空 + `command: agy-acc`」是配置错误：插件会告警，
+> 而不是等到第一次委派才静默失败。
+
 ### 6. 派活
 
 模型会多出一个工具：
@@ -121,7 +134,7 @@ dsh plugin --profile web add dsh-subagent-agy-slots
 |---|---|---|
 | `command` | — | 启动 `agy` 的可执行文件。要槽位/每账号出口/MCP 同步就用 `agy-acc`；单账号用 `agy`。 |
 | `defaultSlot` | 第一个槽位 | 调用没给 `slot` 时用它。 |
-| `slots` | `{}` | `{ "<槽位>": { model?, effort?, mode?, env? } }`，每个 key 注册一个 provider。 |
+| `slots` | `{}` | `{ "<槽位>": { model?, effort?, mode?, env? } }`，每个 key 注册一个 provider。留空 = 单账号：一个隐式 `agy-default`，不注入 `AGY_SLOT`。 |
 | `model` / `effort` / `mode` | — | 插件级兜底，调用和槽位都没给时生效。 |
 | `skipPermissions` | `true` | 加 `--dangerously-skip-permissions`；`plan` 模式除外。 |
 | `timeoutMs` | `900000` | 单次委派的硬上限。 |
@@ -138,7 +151,7 @@ gacc 的 relay 在跑时还会绑定该账号的出口端口。
 |---|---|---|
 | `description` | ✅ | 3–5 个词，显示在子代理卡片上。 |
 | `prompt` | ✅ | 子代理看不到父对话，把所有信息写进去。 |
-| `slot` | — | 必须是已配置的槽位。 |
+| `slot` | — | 必须是已配置的槽位；没有配置槽位时直接省略。 |
 | `model` | — | 作为 `--model` 传给 agy（如 `gemini-4-hydrogen`；Pro/Ultra 账号还有 `claude-opus-5-5`、`neon`、`carbon`）。 |
 | `effort` | — | `low` / `medium` / `high` / `xhigh` / `max`，作为 `--effort`。 |
 | `mode` | — | `accept-edits` / `auto` / `plan`。`plan` 只读。 |
@@ -188,6 +201,7 @@ antigravity 工具
 | `agy` 报 `Please sign in` | GUI 登录态不复用，跑 `agy-acc <槽位> login`。 |
 | 工具不出现 | 组合包装了但没选中——在 **Plugins** 页启用，然后开新会话。 |
 | 工具报 `unknown slot` | `slot` 不是 `slots` 里的 key。 |
+| `agy-acc` 报缺槽位/直接退出 | `command` 是 `agy-acc` 但 `slots` 为空——加槽位，或把 `command` 改成 `agy`。 |
 | 子代理里没有 MCP 工具 | 先 `agy-acc <槽位> --check`；内网 MCP 域名要用 `NO_PROXY` 绕过 relay（gacc 自带合理默认值）。 |
 | `agy` 在代理后卡住 | `agy` 是 Go 程序：认 `socks5://`，不认 `socks5h://`。 |
 | 槽位显示忙 | 另一个 `agy` 持锁；用 `AGY_SLOT_LOCK_WAIT` / `AGY_SLOT_LOCK=0` 调。 |

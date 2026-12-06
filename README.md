@@ -103,6 +103,19 @@ Each key under `slots` becomes a provider (`agy-2`, `agy-4`, …) and must exist
 `agy-acc` (i.e. under `$AGSW_HOME/slots/<key>`). With `command: agy`, the keys only name providers —
 every call hits the same account.
 
+**Single account? Skip `slots` entirely.** The bundle then registers one implicit provider
+(`agy-default`) and never sets `AGY_SLOT`, so the tool works with no `slot` argument:
+
+```yaml
+- id: subagent-agy
+  name: 'dsh-subagent-agy-slots'
+  config:
+    command: agy
+```
+
+> `agy-acc` needs `AGY_SLOT`, so an empty `slots` map plus `command: agy-acc` is a misconfiguration —
+> the bundle logs a warning instead of failing silently at the first delegation.
+
 ### 6. Delegate a task
 
 The model now sees one more tool:
@@ -132,7 +145,7 @@ completion notice, exactly like `subagent_codex` / `subagent_claude_code`.
 |---|---|---|
 | `command` | — | Executable that starts `agy`. Use `agy-acc` to get slots, per-account egress and MCP sync; use `agy` for a single account. |
 | `defaultSlot` | first slot | Slot used when a call omits `slot`. |
-| `slots` | `{}` | `{ "<slot>": { model?, effort?, mode?, env? } }`. Each key registers one provider. |
+| `slots` | `{}` | `{ "<slot>": { model?, effort?, mode?, env? } }`. Each key registers one provider. Empty means single account: one implicit `agy-default` provider and no `AGY_SLOT` injected. |
 | `model` / `effort` / `mode` | — | Plugin-wide fallbacks, used when neither the call nor the slot sets them. |
 | `skipPermissions` | `true` | Adds `--dangerously-skip-permissions` — except in `plan` mode, which never gets it. |
 | `timeoutMs` | `900000` | Hard limit for one delegation. |
@@ -149,7 +162,7 @@ completion notice, exactly like `subagent_codex` / `subagent_claude_code`.
 |---|---|---|
 | `description` | ✅ | 3–5 words, shown on the subagent card. |
 | `prompt` | ✅ | The child cannot see the parent conversation — put everything in here. |
-| `slot` | — | Must be a configured slot. |
+| `slot` | — | Must be a configured slot. Omit it entirely when the profile configures no slots. |
 | `model` | — | Passed as `--model` (e.g. `gemini-4-hydrogen`; Pro/Ultra accounts also see `claude-opus-5-5`, `neon`, `carbon`). |
 | `effort` | — | `low` / `medium` / `high` / `xhigh` / `max`, passed as `--effort`. |
 | `mode` | — | `accept-edits` / `auto` / `plan`. `plan` is read-only. |
@@ -203,6 +216,7 @@ Practical consequences:
 | `Please sign in` from `agy` | GUI login is not reused; run `agy-acc <slot> login`. |
 | Tool never appears | The bundle is installed but not selected — enable it in **Plugins**, then open a new session. |
 | `unknown slot` from the tool | The `slot` argument is not a key under `slots`. |
+| `agy-acc` refuses to start: no slot | `command` is `agy-acc` but `slots` is empty — add a slot, or point `command` at `agy`. |
 | MCP tools missing inside the child | `agy-acc <slot> --check`; internal MCP hosts must bypass the relay via `NO_PROXY` (gacc ships sane defaults). |
 | `agy` hangs behind a proxy | `agy` is Go: it accepts `socks5://` but not `socks5h://`. |
 | Slot "busy" for minutes | Another `agy` holds the slot lock; `AGY_SLOT_LOCK_WAIT` / `AGY_SLOT_LOCK=0` control it. |
