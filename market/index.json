@@ -64,7 +64,8 @@
           },
           "engines": {}
         }
-      ]
+      ],
+      "icon": "https://raw.githubusercontent.com/xyonium/dsh-subagent-agy-slots/main/assets/icon-180.png"
     }
   ]
 }
