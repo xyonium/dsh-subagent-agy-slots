@@ -1,180 +1,200 @@
+# 把 Google Antigravity CLI 接成 DeepSeek Harness 子代理
+
+`dsh-subagent-agy-slots` · [English](README.md) · MIT · [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 组合包
+
+把官方 Google Antigravity CLI（`agy`）跑成 DeepSeek Harness 的子代理，**每次调用**自己选账号槽位、
+模型、推理强度和模式。单账号开箱可用；想要真正的多账号槽位（每个槽位独立 `$HOME`、独立出口）
+就配合 [gacc](https://github.com/xyonium/gacc)。
+
+- **逐次路由** —— 官方 `dsh-tool-subagent` 把一个 provider 绑死一个模型；这里只注册一个工具
+  `antigravity`，账号、模型、强度、模式都在调用时决定。
+- **槽位是真隔离** —— 一个槽位 = 一套 `$HOME` = 一个 `agy` 登录态（配合 gacc 还有独立出口 IP），
+  不用 `--profile` 之类的 hack，也不共享凭据文件。
+- **原生生命周期 + 只读保护** —— 子代理卡片、完成通知、`list_agents`、`job_kill` 都是官方的；
+  `mode: plan` 永远不会收到 `--dangerously-skip-permissions`。
+
 ---
-description: "Antigravity 子智能体：把 Google 官方 Antigravity CLI（agy）作为 DeepSeek Harness 的一次性编码子智能体（subagent_antigravity），可直接使用 Gemini 4 Argon 等 Antigravity 订阅模型。"
-kind: "package-bundle"
+
+## 从零开始
+
+需要 Linux/macOS、Node 22+，以及有 Antigravity 权限的 Google 账号。
+
+### 1. 装 Antigravity CLI
+
+```bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+agy --version
+```
+
+`agy` 的凭据在系统钥匙串里；没有钥匙串时落在 `$HOME/.gemini/antigravity-cli/antigravity-oauth-token`。
+
+### 2. 建账号槽位（可选，但推荐）
+
+一个槽位 = 一套 `$HOME` = 一个 `agy` 登录态。这是 `agy` 唯一的隔离方式：官方
+[#155](https://github.com/google-antigravity/antigravity-cli/issues/155)、
+[#381](https://github.com/google-antigravity/antigravity-cli/issues/381) 仍开着，也没有 `--profile`。
+
+[gacc](https://github.com/xyonium/gacc) 帮你管槽位、每账号浏览器 profile 和每账号出口：
+
+```bash
+git clone https://github.com/xyonium/gacc && cd gacc
+bash deploy-gacc.sh            # 便携 Firefox + 3 个账户，不需要 root
+cd gacc-install
+
+./bin/gacc 1                   # 在 1 号账户的浏览器 profile 里登录 Google
+./bin/agsw login 2             # 建槽位 2，登录弹窗指向 gacc 2 号
+./bin/agsw list                # 槽位 + 运行状态
+```
+
+> 下文都假设你在 gacc 的安装目录里。用 deploy 脚本装就是 `gacc-install/`；原地安装就是仓库根目录。
+
+只有一个账号的话可以跳过这步——第 5 步把 `command` 写成 `agy` 即可。
+
+### 3. 给每个槽位登录
+
+`agy` **不会**复用 GUI 的 `~/.gemini/oauth_creds.json`，CLI 有自己的凭据文件。每个槽位登一次：
+
+```bash
+./bin/agy-acc 2 login          # 交互式：打开打印出来的 URL，把 code 粘回来
+./bin/agy-acc 2 usage          # 打印周额度 / 5 小时额度 → 登录成功
+./bin/agy-acc 2 --check        # HOME、出口端口、登录态、MCP 配置，一屏看完
+```
+
+`usage` 报 `Please sign in` 就是缺 CLI 凭据（只登 Antigravity GUI 不算）。
+
+### 4. 装这个组合包
+
+```bash
+dsh plugin --profile web add dsh-subagent-agy-slots
+```
+
+然后打开 DSH Web UI 的 **Plugins** 页面，启用 `dsh-subagent-agy-slots`。`dsh plugin` 只是 pnpm 的门面，
+选中组合包是另一回事（Plugins 页，或 `plugin_manager` 的 `install_bundle`）。
+
+### 5. 让插件指向你的启动器
+
+写进 profile patch（`~/.dsh/profiles/<profile>/cordis.patch.yml`，或 Plugins 页的 **Add plugin**）：
+
+```yaml
+- id: subagent-agy
+  name: 'dsh-subagent-agy-slots'
+  config:
+    command: /home/you/gacc-install/bin/agy-acc   # 单账号就写 agy
+    defaultSlot: "2"
+    slots:
+      "2": { model: gemini-4-hydrogen, effort: medium }
+      "4": { model: gemini-4-hydrogen, effort: high }
+```
+
+`slots` 下每个 key 会注册成一个 provider（`agy-2`、`agy-4`…），并且必须在 `agy-acc` 里存在对应槽位
+（即 `$AGSW_HOME/slots/<key>`）。`command: agy` 时这些 key 只是 provider 名字，所有调用都落到同一个账号。
+
+### 6. 派活
+
+模型会多出一个工具：
+
+```json
+{
+  "name": "antigravity",
+  "arguments": {
+    "description": "审查迁移脚本",
+    "prompt": "读 docs/migration.md，列出所有可能丢数据的步骤。不要改文件。",
+    "slot": "2",
+    "model": "gemini-4-hydrogen",
+    "effort": "high",
+    "mode": "plan"
+  }
+}
+```
+
+工具立刻返回一个 activation 名字，最终答案以子代理完成通知的形式回来，和 `subagent_codex` /
+`subagent_claude_code` 完全一致。
+
 ---
 
-# dsh-subagent-antigravity
+## 配置项
 
-[English](README.md) | 中文
+| 字段 | 默认 | 含义 |
+|---|---|---|
+| `command` | — | 启动 `agy` 的可执行文件。要槽位/每账号出口/MCP 同步就用 `agy-acc`；单账号用 `agy`。 |
+| `defaultSlot` | 第一个槽位 | 调用没给 `slot` 时用它。 |
+| `slots` | `{}` | `{ "<槽位>": { model?, effort?, mode?, env? } }`，每个 key 注册一个 provider。 |
+| `model` / `effort` / `mode` | — | 插件级兜底，调用和槽位都没给时生效。 |
+| `skipPermissions` | `true` | 加 `--dangerously-skip-permissions`；`plan` 模式除外。 |
+| `timeoutMs` | `900000` | 单次委派的硬上限。 |
+| `sandbox` | `false` | 给 `agy` 传 `--sandbox`。 |
+| `extraArgs` | `[]` | 追加到 `agy` 的 argv。 |
+| `providerPrefix` | `agy` | provider 名字是 `${prefix}-${slot}`。 |
 
-给 DeepSeek Harness 加一个 **Antigravity 子智能体**：父会话里的模型可以调用 `subagent_antigravity`，
-在独立进程里起一个 **Google 官方 Antigravity CLI（`agy`）** 编码智能体，在父会话的工作目录里
-自主读写文件、执行命令，只把最终答案带回父会话。
+`agy-acc` 由 `AGY_SLOT` 驱动，插件按 provider 设置。槽位 `N` 对应 `$AGSW_HOME/slots/N/home`，
+gacc 的 relay 在跑时还会绑定该账号的出口端口。
 
-它和官方 Codex 子智能体（`subagent_codex`）、Claude Code 子智能体（`subagent_claude_code`）是同一形态，
-但后端换成 Antigravity —— 因此**不需要单独的 Gemini API key**，直接使用你已登录的 Antigravity
-Google 账号订阅额度，并且**可以用上 Gemini 4 Argon**（`gemini-4-argon-low/medium/high`）。
+## 工具参数
 
-> 这是一个社区插件，与 Google 无关。Antigravity CLI 是 Google 的官方 CLI，本插件只负责在 DSH 里安全地驱动它。
-
-## 为什么需要它
-
-- **Gemini CLI 目前用不了 Gemini 4**：Gemini CLI 0.64 的模型清单最高到 `gemini-3.8-flash` /
-  `gemini-3.1-pro-preview`，Gemini 4 的支持 issue（google-gemini/gemini-cli#29689）仍未合并；
-  Gemini 4 API 也尚未作为公开 API 提供。
-- **Antigravity 已经支持 Gemini 4 Argon**：Google 官方公告 Gemini 4 Argon 面向 Google AI Pro / Ultra
-  订阅用户在 Antigravity（App / CLI / IDE / SDK）提供。`agy models` 会实时列出你账号可用的模型，
-  包括 `gemini-4-argon-*`、Gemini 3.8 Flash、Claude Opus/Sonnet 5.5、GPT-OSS 等。
-- 所以"像 Codex 一样调用 Gemini 4"的正确后端是 **Antigravity CLI**，而不是 Gemini CLI。
-  （如果你更希望接 Gemini CLI，另有 `dsh-subagent-gemini` 插件，等 Gemini CLI 支持 Gemini 4 后同样可用。）
+| 参数 | 必填 | 说明 |
+|---|---|---|
+| `description` | ✅ | 3–5 个词，显示在子代理卡片上。 |
+| `prompt` | ✅ | 子代理看不到父对话，把所有信息写进去。 |
+| `slot` | — | 必须是已配置的槽位。 |
+| `model` | — | 作为 `--model` 传给 agy（如 `gemini-4-hydrogen`；Pro/Ultra 账号还有 `claude-opus-5-5`、`neon`、`carbon`）。 |
+| `effort` | — | `low` / `medium` / `high` / `xhigh` / `max`，作为 `--effort`。 |
+| `mode` | — | `accept-edits` / `auto` / `plan`。`plan` 只读。 |
+| `cwd` | — | 子进程工作目录，相对路径基于父目录。 |
 
 ## 工作原理
 
 ```
-父会话（DeepSeek 模型）
-   │  调用工具 subagent_antigravity({ description, prompt })
-   ▼
-DSH subagent seam (ctx.subagents)
-   │  provider: antigravity（本插件注册）
-   ▼
-本插件 run 层：spawn agy --print --output-format stream-json
-   │  解析 NDJSON 事件（init / step_update / result），只取最终答案
-   ▼
-agy（独立进程，父会话 cwd，使用你的 Antigravity 登录态与订阅额度）
-   │  使用 Antigravity 自带工具（文件编辑 / 终端 / 浏览器 / MCP …）
-   ▼
-最终答案 → 回到父会话
+antigravity 工具
+  └─ ctx.subagents.startActivation({ provider: "agy-<slot>", agentOptions: { model, reasoningEffort } })
+       └─ provider（capabilities.agentOptions = true）
+            └─ spawn: <command> --print <prompt> --output-format stream-json --model … --effort … --mode …
+                 └─ agy 跑自己的 agent loop、工具、MCP 与 skills
 ```
 
-一次委派 = 一个全新进程、一个轮次、只回最终答案；子进程的思考、工具调用、stderr 都不会进入父会话。
-失败只返回固定的阶段/类别诊断，不泄露 stderr、路径或凭据。
+不用官方委派工具是刻意的：它把 `provider`/`model` 当成 **LLM 路由**，委派前要跑
+`preflightChildLlmRoute`，外部 CLI 后端过不了这个预检。直接调 `startActivation` 跳过预检，
+同时保留全部子代理能力。
 
-## 环境要求
+## 为什么不直接用官方工具
 
-| 依赖 | 版本 / 说明 |
-|---|---|
-| DeepSeek Harness | `0.2.1-rc.2` 系列（提供 `ctx.subagents` 与 `@deepseek-ai/dsh-tool-subagent`） |
-| Node.js | `^22.19.0` 或 `>=24` |
-| Google Antigravity CLI (`agy`) | 官方 CLI，1.4+；`agy --version` 能输出版本号即可 |
-| Antigravity 账号 | 已在 Antigravity App 或 CLI 登录 Google 账号（AI Pro / Ultra 才有 Gemini 4 Argon） |
+- 官方 CLI 类 provider 拒绝 `agentOptions`，等于一个实例一个模型，永久如此。
+- 打开 `modelSelection` 后，官方工具会拿 `provider`/`model` 去 LLM 路由的白名单里校验；
+  `antigravity` 不是 LLM provider，调用在开始前就失败。
+- 为了过这个校验去注册假 LLM provider，会污染模型选择器和路由白名单，为了一个参数不值得。
 
-安装官方 CLI：
+一个 `antigravity` 工具加三个参数，是保住接入机制的最小改动。
 
-```bash
-# macOS / Linux
-curl -fsSL https://antigravity.google/cli/install.sh | bash
-# Windows (PowerShell)
-# irm https://antigravity.google/cli/install.ps1 | iex
+## 条款、安全与并发
 
-agy --version      # 应输出版本号（1.4.2+）
-agy models         # 应列出你账号可用的模型（含 gemini-4-argon-*）
-```
+现行 Antigravity 条款 §6 允许 *"calling it as a tool or subagent from another harness"* 和
+*"using the Antigravity CLI in headless mode"*；禁止把 OAuth 凭据用在官方 runtime 之外、把 harness 当
+**裸模型代理**、以及在多用户之间共享/池化额度。[FAQ](https://antigravity.google/docs/faq/) 对 `agy -p` 的说法一致。
 
-登录：Antigravity 的登录态在本地各入口间共享；如果 App 已登录，`agy` 通常直接可用。
-需要时在终端运行一次 `agy` 完成 Google 登录即可。企业账号可用 `AGY_ADC_AUTH=true` +
-`gcloud auth application-default login`，或用 `GEMINI_API_KEY` 走 API key 模式（注意 API key 模式
-用不了 Gemini 4，除非该 API key 本身有 Gemini 4 权限）。
+实践含义：
 
-## 安装插件
+- **一个人、一个槽位一个账号。** 不要在一个端点后面轮换账号池。
+- **让它就是一次真实的 agent 运行。** 不改提示词特征、不伪装 UA、不假装自己是 IDE。
+- **并发是配额问题，不是权限问题。** 官方没有写并发上限；多个 `agy` 并行只会更快耗尽 5 小时/周额度，
+  并且更像自动化流量。`agy-acc` 用 `flock` 把同一槽位串行化（`AGY_SLOT_LOCK_WAIT`，默认 300 秒）。
+- **无担保。** 账号怎么用，责任在你。
 
-**方式一：DSH 插件市场（推荐）** —— 在 DSH 插件页搜索 `dsh-subagent-antigravity` 安装并启用。
-
-**方式二：命令行**
-
-```bash
-dsh plugin --profile desktop add dsh-subagent-antigravity
-```
-
-然后把包名加进该 profile 的 `package.json` → `dsh.profile.bundles` 数组，重启或让 profile 重新组合：
-
-```json
-"dsh": {
-  "profile": {
-    "bundles": ["…", "dsh-subagent-antigravity"]
-  }
-}
-```
-
-启用后，所有智能体都会看到全局工具 `subagent_antigravity`（正在运行的会话在下一次请求时生效）。
-
-## 使用
-
-```json
-{
-  "name": "subagent_antigravity",
-  "arguments": {
-    "description": "升级登录超时",
-    "prompt": "在工作区里把登录请求的超时从 5s 改成 15s，跑相关测试，最后只回复你改了什么和测试结果。"
-  }
-}
-```
-
-- `description`：3–5 个词的任务名；
-- `prompt`：**自包含**的任务说明 —— 子智能体看不到父会话上下文，路径、约束、验收标准都要写清楚。
-
-## 配置项
-
-在 profile patch 中覆盖 `subagent-antigravity` 条目的 `config`：
-
-| 字段 | 默认值 | 说明 |
-|---|---|---|
-| `providerName` | `antigravity` | 注册到 `ctx.subagents` 的名字，同 profile 内唯一 |
-| `command` | 空（自动查找） | `agy` 可执行文件路径；留空按 `PATH` → `~/.local/bin` → `/opt/homebrew/bin` → `/usr/local/bin` 查找 |
-| `model` | `gemini-4-argon-medium` | 固定模型；用 `agy models` 查看完整清单（`gemini-4-argon-low/medium/high`、`gemini-3.8-flash-*`、`claude-*-5-5-*` 等） |
-| `effort` | 空 | 推理强度：`low` / `medium` / `high` / `xhigh` / `max` |
-| `mode` | 空 | 执行模式：`accept-edits` / `auto` / `plan`（`plan` 为只读） |
-| `skipPermissions` | `true` | 传 `--dangerously-skip-permissions`，让子智能体在无人值守下自主改文件/跑命令；设为 `false` 时 headless 无法弹审批，写操作会被自动拒绝 |
-| `sandbox` | `false` | 传 `--sandbox`，启用 CLI 自带终端沙箱 |
-| `timeoutMs` | `900000`（15 分钟） | 单次委派的整体超时 |
-| `disposeGraceMs` | `5000` | 终止进程时的 SIGTERM→SIGKILL 宽限 |
-| `env` | `{}` | 追加给子进程的环境变量 |
-| `extraArgs` | `[]` | 追加的 CLI 参数，供未来特性兼容 |
-
-示例：固定 Gemini 4 Argon High、只读模式
-
-```yaml
-- id: subagent-antigravity
-  config:
-    model: gemini-4-argon-high
-    mode: plan
-    skipPermissions: false
-```
-
-## 安全与权限
-
-- 默认 `skipPermissions: true` 意味着 **无人值守**：子智能体可以自主修改工作区文件、执行命令。
-  这是委派编码任务的前提；请只在可信工作区使用，任务结束后检查 `git diff`。
-- 想只读时用 `mode: plan` + `skipPermissions: false`（headless 模式无法人工审批，写操作会被自动拒绝并
-  以 `permission` 类别报错，而不是静默继续）。
-- 子智能体是独立进程：环境变量由 DSH subprocess seam 清洗后传入，只有 `env` 显式给出的变量才会进入子进程。
-- 本插件不包含遥测；不读取、不记录、不回传任何凭据。登录态由 Antigravity CLI 自己管理。
-
-## 故障排查
+## 排错
 
 | 现象 | 处理 |
 |---|---|
-| `Antigravity CLI (agy) was not found` | 按上文运行官方安装脚本，`agy --version` 验证 |
-| 失败诊断 `category: auth` | 未登录 Antigravity：在终端运行 `agy` 完成 Google 登录 |
-| 失败诊断 `category: permission` | headless 无法审批：保持 `skipPermissions: true`，或用 `mode: plan` 只读 |
-| 失败诊断 `category: quota` | 账号该模型额度用尽/限流，换模型或等额度刷新 |
-| 失败诊断 `category: timeout` | 任务超时：调大 `timeoutMs`，或把任务拆小 |
-| 想确认机器环境 | 在插件目录运行 `npm run smoke`（会消耗一次小的 Antigravity 请求） |
+| `agy` 报 `Please sign in` | GUI 登录态不复用，跑 `agy-acc <槽位> login`。 |
+| 工具不出现 | 组合包装了但没选中——在 **Plugins** 页启用，然后开新会话。 |
+| 工具报 `unknown slot` | `slot` 不是 `slots` 里的 key。 |
+| 子代理里没有 MCP 工具 | 先 `agy-acc <槽位> --check`；内网 MCP 域名要用 `NO_PROXY` 绕过 relay（gacc 自带合理默认值）。 |
+| `agy` 在代理后卡住 | `agy` 是 Go 程序：认 `socks5://`，不认 `socks5h://`。 |
+| 槽位显示忙 | 另一个 `agy` 持锁；用 `AGY_SLOT_LOCK_WAIT` / `AGY_SLOT_LOCK=0` 调。 |
 
-## 兼容性与开发
+## 相关
 
-- 单元测试：`npm test`（34 个用例：配置规范化、CLI 定位、run 层事件解析/超时/取消/权限/失败映射）；
-- 端到端自检：`npm run smoke`（真实 `agy` + Gemini 4 Argon，验证 PONG）；
-- 不依赖任何 DSH 私有包（只依赖 `@deepseek-ai/schemastery` 做配置校验），run 层可单独测试；
-- 参考实现：官方 `@deepseek-ai/dsh-subagent-codex`（一次一进程、单轮、最终答案、安全诊断的契约）。
+- [gacc](https://github.com/xyonium/gacc) —— 每账号浏览器 profile、槽位与出口 relay。
+- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) —— 宿主。
+- [Antigravity CLI 文档](https://antigravity.google/docs/cli/) —— headless 模式、MCP、skills。
 
-## 卸载
+## 许可
 
-```bash
-dsh plugin --profile desktop remove dsh-subagent-antigravity
-```
-
-并从 profile 的 `dsh.profile.bundles` 中移除 `dsh-subagent-antigravity` 后重启。
-
-## 许可证
-
-MIT。Antigravity 及其名称归 Google 所有；本项目与 Google 无关联。
+MIT。`lib/run.js`、`lib/resolve.js` 改编自 `dsh-subagent-antigravity`（MIT）。

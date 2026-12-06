@@ -1,61 +1,115 @@
-# dsh-subagent-agy-slots
+# DeepSeek Harness Subagent for Google Antigravity CLI
 
-给 DeepSeek Harness 加一个 **Antigravity（agy）子代理**，支持**调用时**选择账号槽位、模型和推理强度。
+`dsh-subagent-agy-slots` · [中文](README.zh.md) · MIT · [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) bundle
 
-## 安装
+Run the official Google Antigravity CLI (`agy`) as a DeepSeek Harness subagent whose account `slot`,
+`model`, reasoning `effort` and `mode` you choose **on every call**. Works with a single `agy` login
+out of the box; pair it with [gacc](https://github.com/xyonium/gacc) when you want real per-account
+slots, each with its own `$HOME` and egress.
+
+- **Per-call routing** — the stock `dsh-tool-subagent` binds one provider to one fixed model; this
+  bundle registers one tool, `antigravity`, that picks the account, model, effort and mode per
+  delegation.
+- **Isolated account slots** — slot = its own `$HOME` = its own `agy` login (and, with gacc, its own
+  egress IP). No `--profile` hack, no shared credential file.
+- **Native lifecycle, read-only guard** — subagent cards, completion notices, `list_agents` and
+  `job_kill` are the stock ones, and `mode: plan` never receives `--dangerously-skip-permissions`.
+
+---
+
+## Quick start from zero
+
+You need Linux/macOS, Node 22+, and a Google account with Antigravity access.
+
+### 1. Install the Antigravity CLI
+
+```bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+agy --version
+```
+
+`agy` keeps its credential in the OS keyring, or in
+`$HOME/.gemini/antigravity-cli/antigravity-oauth-token` when no keyring is available.
+
+### 2. Create account slots (optional, recommended)
+
+One slot = one `$HOME` = one `agy` login. That is the only isolation `agy` has: issues
+[#155](https://github.com/google-antigravity/antigravity-cli/issues/155) and
+[#381](https://github.com/google-antigravity/antigravity-cli/issues/381) are still open, and there is
+no `--profile` flag.
+
+[gacc](https://github.com/xyonium/gacc) manages the slots, the per-account browser profile and the
+per-account egress for you:
+
+```bash
+git clone https://github.com/xyonium/gacc && cd gacc
+bash deploy-gacc.sh            # portable Firefox + 3 accounts, no root needed
+cd gacc-install
+
+./bin/gacc 1                   # sign in to Google in account 1's browser profile
+./bin/agsw login 2             # create slot 2; the login popup is pointed at gacc account 2
+./bin/agsw list                # slot list + running state
+```
+
+> Everything below assumes the gacc install directory. If you cloned gacc and ran the deploy
+> script, that is `gacc-install/`; if you installed in place, it is the repository root.
+
+Skip this step if one account is enough — then use `command: agy` in step 5 instead of `agy-acc`.
+
+### 3. Log in to each slot
+
+`agy` does **not** reuse the GUI's `~/.gemini/oauth_creds.json`; the CLI has its own credential file.
+Log in once per slot:
+
+```bash
+./bin/agy-acc 2 login          # interactive: open the printed URL, paste the code back
+./bin/agy-acc 2 usage          # prints the weekly / 5-hour quota → login worked
+./bin/agy-acc 2 --check        # HOME, egress port, login state, MCP config — one screen
+```
+
+`usage` failing with `Please sign in` means the CLI token is missing (logging in to the Antigravity
+GUI is not enough).
+
+### 4. Install this bundle
 
 ```bash
 dsh plugin --profile web add dsh-subagent-agy-slots
 ```
 
-装完在 **Plugins** 页面确认 `dsh-subagent-agy-slots` 已启用 —— `dsh plugin` 只负责 pnpm 安装，
-选中组合包这一步由 Plugins 页或 `plugin_manager` 的 `install_bundle` 完成。
+Then open **Plugins** in the DSH Web UI and enable `dsh-subagent-agy-slots`. `dsh plugin` is a pnpm
+façade; selecting the bundle is a separate step (the Plugins page, or `plugin_manager`'s
+`install_bundle`).
 
-要求 Node 22+；`agy` 本身从官方装：
+### 5. Point the plugin at your launcher
 
-```bash
-curl -fsSL https://antigravity.google/cli/install.sh | bash
-```
-
-然后按下节把 `command` 指向 `agy`（单账号）或 gacc 的 `bin/agy-acc`（多槽位 + 每账号独立出口）。
-
-## 为什么不用官方 `dsh-tool-subagent`
-
-官方工具把一个 provider 绑死一个模型：`model` 是实例配置，调用时不能改（`dsh-subagent-codex` 的 README 明确写了 *"calls cannot choose or change either a provider or model dynamically"*）。它开启 `modelSelection` 时又会把 `provider`/`model` 当成 **LLM 路由**去做 `resolveCallConfig` 预检，外部 CLI 后端没有对应路由，直接报错。
-
-本插件改为：
-
-- 每个槽位注册一个 provider（`agy-2`、`agy-4`…），provider 声明 `capabilities.agentOptions = true`；
-- 注册**一个**工具 `antigravity`，参数里带 `slot` / `model` / `effort` / `mode`；
-- 工具直接调 `ctx.subagents.startActivation()`（不经过 LLM 预检），把 `agentOptions` 透传给 provider。
-
-子代理语义全部保留：activation、完成通知、`job_kill`、`list_agents`。续聊不支持（agy 本身是 one-shot，与 codex 后端一致）。
-
-## 配置
+Add to the profile patch (`~/.dsh/profiles/<profile>/cordis.patch.yml`, or the profile's
+**Plugins → Add plugin** flow):
 
 ```yaml
 - id: subagent-agy
   name: 'dsh-subagent-agy-slots'
   config:
-    command: /path/to/agy-acc          # 包装器：按 AGY_SLOT 切 HOME 与出口代理
+    command: /home/you/gacc-install/bin/agy-acc   # or just `agy` for a single account
     defaultSlot: "2"
     slots:
-      "2":
-        model: gemini-4-hydrogen
-        effort: medium
-      "4": {}                        # 用全局默认
+      "2": { model: gemini-4-hydrogen, effort: medium }
+      "4": { model: gemini-4-hydrogen, effort: high }
 ```
 
-`command` 收到 `AGY_SLOT=<槽位>` 环境变量；`agy-acc` 会据此切到该槽位的 `HOME` 与 gacc 的独立出口。
+Each key under `slots` becomes a provider (`agy-2`, `agy-4`, …) and must exist as a slot in
+`agy-acc` (i.e. under `$AGSW_HOME/slots/<key>`). With `command: agy`, the keys only name providers —
+every call hits the same account.
 
-## 工具
+### 6. Delegate a task
+
+The model now sees one more tool:
 
 ```json
 {
   "name": "antigravity",
   "arguments": {
-    "description": "审查迁移脚本",
-    "prompt": "读 docs/antigravity.md，总结 agy 为什么不复用 GUI 登录态。不要改文件。",
+    "description": "Audit the migration",
+    "prompt": "Read docs/migration.md and list every step that can lose data. Do not edit files.",
     "slot": "2",
     "model": "gemini-4-hydrogen",
     "effort": "high",
@@ -64,12 +118,98 @@ curl -fsSL https://antigravity.google/cli/install.sh | bash
 }
 ```
 
-- `slot` 省略用 `defaultSlot`
-- `model` / `effort` 省略用槽位默认值
-- `mode: plan` 自动**不传** `--dangerously-skip-permissions`（只读）
+The tool returns immediately with an activation name; the final answer arrives as a subagent
+completion notice, exactly like `subagent_codex` / `subagent_claude_code`.
 
-## 兼容性
+---
 
-- DSH `0.2.2-rc.5` 验证
-- 无第三方依赖（不依赖 `@deepseek-ai/dsh-tools`，工具定义直接按 `ToolDefinition` 契约手写）
-- LICENSE: MIT（`lib/run.js`、`lib/resolve.js` 源自 `dsh-subagent-antigravity`，MIT）
+## Configuration reference
+
+| Key | Default | Meaning |
+|---|---|---|
+| `command` | — | Executable that starts `agy`. Use `agy-acc` to get slots, per-account egress and MCP sync; use `agy` for a single account. |
+| `defaultSlot` | first slot | Slot used when a call omits `slot`. |
+| `slots` | `{}` | `{ "<slot>": { model?, effort?, mode?, env? } }`. Each key registers one provider. |
+| `model` / `effort` / `mode` | — | Plugin-wide fallbacks, used when neither the call nor the slot sets them. |
+| `skipPermissions` | `true` | Adds `--dangerously-skip-permissions` — except in `plan` mode, which never gets it. |
+| `timeoutMs` | `900000` | Hard limit for one delegation. |
+| `sandbox` | `false` | Passes `--sandbox` to `agy`. |
+| `extraArgs` | `[]` | Appended to the `agy` argv. |
+| `providerPrefix` | `agy` | Provider names become `${prefix}-${slot}`. |
+
+`agy-acc` is driven by `AGY_SLOT`; the plugin sets it per provider. Slot `N` maps to
+`$AGSW_HOME/slots/N/home` and, when gacc's relay is running, to that account's egress port.
+
+## Tool arguments
+
+| Argument | Required | Notes |
+|---|---|---|
+| `description` | ✅ | 3–5 words, shown on the subagent card. |
+| `prompt` | ✅ | The child cannot see the parent conversation — put everything in here. |
+| `slot` | — | Must be a configured slot. |
+| `model` | — | Passed as `--model` (e.g. `gemini-4-hydrogen`; Pro/Ultra accounts also see `claude-opus-5-5`, `neon`, `carbon`). |
+| `effort` | — | `low` / `medium` / `high` / `xhigh` / `max`, passed as `--effort`. |
+| `mode` | — | `accept-edits` / `auto` / `plan`. `plan` is read-only. |
+| `cwd` | — | Child working directory; relative paths resolve against the parent's. |
+
+## How it works
+
+```
+antigravity tool
+  └─ ctx.subagents.startActivation({ provider: "agy-<slot>", agentOptions: { model, reasoningEffort } })
+       └─ provider (capabilities.agentOptions = true)
+            └─ spawn: <command> --print <prompt> --output-format stream-json --model … --effort … --mode …
+                 └─ agy runs its own agent loop, tools, MCP servers and skills
+```
+
+The official delegation tool is not used on purpose: it treats `provider`/`model` as an **LLM route**
+and runs `preflightChildLlmRoute` before delegating, which an external CLI backend cannot satisfy.
+Calling `startActivation` directly skips that preflight while keeping every subagent feature.
+
+## Why not the stock tool
+
+- `agentOptions` is rejected by `dsh-subagent-codex`-style providers and is off by default for
+  CLI-backed ones — one instance, one model, forever.
+- Turning on `modelSelection` makes the stock tool validate `provider`/`model` against the LLM
+  router and its allow-list; `antigravity` is not an LLM provider, so the call fails before it starts.
+- Registering a fake LLM provider to pass that check pollutes the model picker and the route
+  allow-list — not worth it for a per-call knob.
+
+One `antigravity` tool with three arguments is the smallest thing that keeps the seam intact.
+
+## Terms, safety, concurrency
+
+The current Antigravity terms (§6) permit *"calling it as a tool or subagent from another harness"*
+and *"using the Antigravity CLI in headless mode"*, while forbidding OAuth credentials used outside
+the official runtime, the harness used as a **raw model proxy**, and sharing/pooling entitlements
+across users. The [FAQ](https://antigravity.google/docs/faq/) says the same about `agy -p`.
+
+Practical consequences:
+
+- **One human, one account per slot.** Do not rotate a pool of accounts behind one endpoint.
+- **Keep it a real agent run.** No prompt scrubbing, no UA spoofing, no pretending to be the IDE.
+- **Concurrency is a quota question, not a permission one.** No official document states a
+  concurrency limit; several parallel `agy` processes simply drain the 5-hour/weekly quota faster and
+  look like automation. `agy-acc` serialises one slot with `flock` (`AGY_SLOT_LOCK_WAIT`, default 300 s).
+- **No warranty.** You are responsible for how your account is used.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Please sign in` from `agy` | GUI login is not reused; run `agy-acc <slot> login`. |
+| Tool never appears | The bundle is installed but not selected — enable it in **Plugins**, then open a new session. |
+| `unknown slot` from the tool | The `slot` argument is not a key under `slots`. |
+| MCP tools missing inside the child | `agy-acc <slot> --check`; internal MCP hosts must bypass the relay via `NO_PROXY` (gacc ships sane defaults). |
+| `agy` hangs behind a proxy | `agy` is Go: it accepts `socks5://` but not `socks5h://`. |
+| Slot "busy" for minutes | Another `agy` holds the slot lock; `AGY_SLOT_LOCK_WAIT` / `AGY_SLOT_LOCK=0` control it. |
+
+## Related
+
+- [gacc](https://github.com/xyonium/gacc) — per-account browser profiles, slots and egress relays.
+- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — the host.
+- [Antigravity CLI docs](https://antigravity.google/docs/cli/) — headless mode, MCP, skills.
+
+## License
+
+MIT. `lib/run.js` and `lib/resolve.js` are derived from `dsh-subagent-antigravity` (MIT).
