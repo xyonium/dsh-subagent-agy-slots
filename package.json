@@ -1,0 +1,51 @@
+{
+  "name": "dsh-subagent-agy-slots",
+  "version": "0.1.1",
+  "description": "DeepSeek Harness subagent tool for the official Google Antigravity CLI (agy): per-call slot, model, effort and mode.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./config": "./lib/config.js",
+    "./run": "./lib/run.js",
+    "./package.json": "./package.json"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.18.5"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "manifestVersion": 1
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "antigravity",
+    "agy",
+    "subagent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xyonium/dsh-subagent-agy-slots.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://github.com/xyonium/dsh-subagent-agy-slots#readme",
+  "bugs": {
+    "url": "https://github.com/xyonium/dsh-subagent-agy-slots/issues"
+  }
+}

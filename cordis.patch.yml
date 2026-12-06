@@ -1,0 +1,14 @@
+# Profile layer of dsh-subagent-agy-slots.
+#
+# One plugin mount registers every configured slot provider and the single
+# model-facing `antigravity` delegation tool.
+- insert:
+    - id: subagent-agy
+      name: 'dsh-subagent-agy-slots'
+      config:
+        command: /home/eli/cc-499/gaccounts/bin/agy-acc
+        defaultSlot: "2"
+        slots:
+          "2":
+            model: gemini-4-hydrogen
+            effort: medium
