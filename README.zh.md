@@ -204,7 +204,7 @@ antigravity 工具
 | `agy-acc` 报缺槽位/直接退出 | `command` 是 `agy-acc` 但 `slots` 为空——加槽位，或把 `command` 改成 `agy`。 |
 | 子代理里没有 MCP 工具 | gacc 里 MCP 是显式启用的：`agy-acc mcp init`、填 `etc/agy-mcp.env`，再 `agy-acc mcp sync all`；内网域名要用 `NO_PROXY` 绕过 relay。 |
 | `agy` 在代理后卡住 | `agy` 是 Go 程序：认 `socks5://`，不认 `socks5h://`。 |
-| 槽位显示忙 | 另一个 `agy` 持锁；用 `AGY_SLOT_LOCK_WAIT` / `AGY_SLOT_LOCK=0` 调。 |
+| 槽位显示忙 | 默认一槽位一个 `agy`：设 `AGY_SLOT_LOCK_PER_SLOT=2..N`（gacc）可让同一账号并发，或加槽位；失败现在会以 `category: slot-busy` 报出来，不再是裸的进程退出。 |
 | `agy-acc N usage` 直接退 1 说 busy | 该槽位正在跑任务；只读查询最多等 `AGY_SLOT_LOCK_WAIT_META`（5 秒）。 |
 
 ## 相关

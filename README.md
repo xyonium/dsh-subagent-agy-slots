@@ -219,7 +219,7 @@ Practical consequences:
 | `agy-acc` refuses to start: no slot | `command` is `agy-acc` but `slots` is empty — add a slot, or point `command` at `agy`. |
 | MCP tools missing inside the child | MCP is opt-in in gacc: `agy-acc mcp init`, fill `etc/agy-mcp.env`, then `agy-acc mcp sync all`. Internal hosts must bypass the relay via `NO_PROXY`. |
 | `agy` hangs behind a proxy | `agy` is Go: it accepts `socks5://` but not `socks5h://`. |
-| Slot "busy" for minutes | Another `agy` holds the slot lock; `AGY_SLOT_LOCK_WAIT` / `AGY_SLOT_LOCK=0` control it. |
+| Slot "busy" for minutes | One `agy` per slot by default: set `AGY_SLOT_LOCK_PER_SLOT=2..N` (gacc) to allow concurrent runs on one account, or add another slot. The failure now arrives as `category: slot-busy`, not a bare process exit. |
 | `agy-acc N usage` exits 1 with "busy" | the slot is running a task; read-only queries wait `AGY_SLOT_LOCK_WAIT_META` (5 s) only. |
 
 ## Related

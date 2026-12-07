@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.1.6] - 2026-12-07
+
+### Added
+
+- `classifyExit()` maps exit code 75 (the launcher's slot-busy signal) to a
+  `slot-busy` diagnostic with an actionable hint, instead of a bare
+  `process-exit` line. Covered by `test/diagnostics.test.js`.
+
+### Changed
+
+- Troubleshooting documents `AGY_SLOT_LOCK_PER_SLOT` for running more than one
+  `agy` per account slot.
+
 ## [0.1.5] - 2026-12-07
 
 ### Fixed
