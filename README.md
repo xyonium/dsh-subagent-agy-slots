@@ -217,7 +217,7 @@ Practical consequences:
 | Tool never appears | The bundle is installed but not selected — enable it in **Plugins**, then open a new session. |
 | `unknown slot` from the tool | The `slot` argument is not a key under `slots`. |
 | `agy-acc` refuses to start: no slot | `command` is `agy-acc` but `slots` is empty — add a slot, or point `command` at `agy`. |
-| MCP tools missing inside the child | `agy-acc <slot> --check`; internal MCP hosts must bypass the relay via `NO_PROXY` (gacc ships sane defaults). |
+| MCP tools missing inside the child | MCP is opt-in in gacc: `agy-acc mcp init`, fill `etc/agy-mcp.env`, then `agy-acc mcp sync all`. Internal hosts must bypass the relay via `NO_PROXY`. |
 | `agy` hangs behind a proxy | `agy` is Go: it accepts `socks5://` but not `socks5h://`. |
 | Slot "busy" for minutes | Another `agy` holds the slot lock; `AGY_SLOT_LOCK_WAIT` / `AGY_SLOT_LOCK=0` control it. |
 | `agy-acc N usage` exits 1 with "busy" | the slot is running a task; read-only queries wait `AGY_SLOT_LOCK_WAIT_META` (5 s) only. |

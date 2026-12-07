@@ -202,7 +202,7 @@ antigravity 工具
 | 工具不出现 | 组合包装了但没选中——在 **Plugins** 页启用，然后开新会话。 |
 | 工具报 `unknown slot` | `slot` 不是 `slots` 里的 key。 |
 | `agy-acc` 报缺槽位/直接退出 | `command` 是 `agy-acc` 但 `slots` 为空——加槽位，或把 `command` 改成 `agy`。 |
-| 子代理里没有 MCP 工具 | 先 `agy-acc <槽位> --check`；内网 MCP 域名要用 `NO_PROXY` 绕过 relay（gacc 自带合理默认值）。 |
+| 子代理里没有 MCP 工具 | gacc 里 MCP 是显式启用的：`agy-acc mcp init`、填 `etc/agy-mcp.env`，再 `agy-acc mcp sync all`；内网域名要用 `NO_PROXY` 绕过 relay。 |
 | `agy` 在代理后卡住 | `agy` 是 Go 程序：认 `socks5://`，不认 `socks5h://`。 |
 | 槽位显示忙 | 另一个 `agy` 持锁；用 `AGY_SLOT_LOCK_WAIT` / `AGY_SLOT_LOCK=0` 调。 |
 | `agy-acc N usage` 直接退 1 说 busy | 该槽位正在跑任务；只读查询最多等 `AGY_SLOT_LOCK_WAIT_META`（5 秒）。 |
