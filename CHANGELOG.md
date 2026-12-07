@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.1.8] - 2026-12-07
+
+### Fixed
+
+- `mode` was accepted by the tool but never reached the provider, so `mode: plan`
+  ran with `--dangerously-skip-permissions` and no `--mode plan`. It is now
+  validated, forwarded through the activation, and applied to the argv.
+- The prompt is passed as `--print=<prompt>`: a prompt starting with `-`
+  (Markdown lists, `--help`, …) was parsed as a CLI flag.
+- `stdin` is `'ignore'` in print mode; a pipe that nobody drains could raise an
+  unhandled `EPIPE` and take the host down.
+- A configured launcher that fails to resolve is reported instead of silently
+  falling back to `agy` (which dropped slot isolation).
+- Single-account mode clears an inherited `AGY_SLOT` (undefined tombstone).
+- `settle()` releases the timeout timer and abort listener; `dispose()` no
+  longer terminates an exited child, always settles a pending race, and bounds
+  its wait for `done`.
+- Diagnostics carry `signal:` when a child dies by signal, byte-safe truncation,
+  UTF-8-safe stream decoding, and keep the tail (not the head) of stderr.
+- Non-string `env` values are dropped; `timeoutMs` is clamped to the timer range;
+  `effort`/`mode` are validated; `slots` uses a null-prototype map.
+- Tool arguments are type-checked: a numeric `slot` is rejected instead of
+  silently falling back to the default slot.
+
 ## [0.1.7] - 2026-12-07
 
 ### Fixed

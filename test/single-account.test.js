@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { EventEmitter } from 'node:events'
 import test from 'node:test'
 
 import { apply } from '../lib/index.js'
 import { buildArgs, resolveConfig } from '../lib/config.js'
+import { startAntigravityRun } from '../lib/run.js'
 
 /** Minimal stand-in for the Cordis context the bundle receives. */
 function makeCtx() {
@@ -64,7 +66,8 @@ test('no slots: registers one implicit provider that leaves AGY_SLOT unset', () 
   assert.deepEqual([...ctx.providers.keys()], ['agy-default'])
   const provider = ctx.providers.get('agy-default')
   assert.equal(provider.capabilities.agentOptions, true)
-  assert.equal('AGY_SLOT' in provider.env, false)
+  // 显式置 undefined：清掉宿主可能残留的 AGY_SLOT（seam 以 undefined 为墓碑）
+  assert.equal(provider.env.AGY_SLOT, undefined)
   // 本机没装 agy 时解析器会告警，但不应出现 agy-acc 的误配置告警
   assert.equal(ctx.warnings.some(w => w.includes('agy-acc')), false)
 })
@@ -123,7 +126,7 @@ test('buildArgs for the implicit slot carries no model or effort', () => {
   const config = resolveConfig({ command: 'agy' })
   assert.deepEqual(
     buildArgs(config, 'default', 'hi'),
-    ['--print', 'hi', '--output-format', 'stream-json', '--dangerously-skip-permissions'],
+    ['--print=hi', '--output-format', 'stream-json', '--dangerously-skip-permissions'],
   )
 })
 
@@ -144,4 +147,86 @@ test('no slots + command agy-acc: warns instead of failing at delegation time', 
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('a dash-leading prompt is bound to --print= instead of parsed as a flag', () => {
+  const config = resolveConfig({ command: 'agy' })
+  assert.deepEqual(
+    buildArgs(config, 'default', '--help'),
+    ['--print=--help', '--output-format', 'stream-json', '--dangerously-skip-permissions'],
+  )
+})
+
+test('invalid effort or mode fails loudly at argv construction', () => {
+  const config = resolveConfig({ command: 'agy' })
+  assert.throws(() => buildArgs(config, 'default', 'hi', { effort: 'ultra' }), /not one of/)
+  assert.throws(() => buildArgs(config, 'default', 'hi', { mode: 'Plan' }), /not one of/)
+})
+
+test('mode is forwarded to the activation so plan can reach the provider', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: 'agy' })
+  const tool = ctx.tools.get('antigravity')
+  await tool.execute(
+    { description: 'review', prompt: 'read only', mode: 'plan' },
+    { agent: {}, signal: new AbortController().signal },
+  )
+  assert.equal(ctx.activations[0].mode, 'plan')
+})
+
+test('non-string slot is rejected instead of silently using the default', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: 'agy' })
+  const tool = ctx.tools.get('antigravity')
+  await assert.rejects(
+    tool.execute(
+      { description: 'x', prompt: 'y', slot: 2 },
+      { agent: {}, signal: new AbortController().signal },
+    ),
+    /"slot" must be a string/,
+  )
+})
+
+test('spawn gets --print= and no stdin pipe; dispose settles without hanging', async () => {
+  let captured
+  const child = {
+    stdout: new EventEmitter(),
+    stderr: new EventEmitter(),
+    done: Promise.resolve({ exitCode: 0, signal: null }),
+    waitForExit: async () => true,
+    terminate() {},
+  }
+  const run = startAntigravityRun(
+    { prompt: [{ type: 'text', text: 'hi' }], signal: new AbortController().signal },
+    {
+      command: 'agy',
+      args: ['--print=hi', '--output-format', 'stream-json'],
+      cwd: process.cwd(),
+      env: {},
+      graceMs: 20,
+      timeoutMs: 500,
+      spawn: spec => {
+        captured = spec
+        return child
+      },
+    },
+  )
+  assert.equal(captured.stdio.stdin, 'ignore')
+  assert.equal(captured.argv[0], 'agy')
+  assert.equal(captured.argv[1], '--print=hi')
+  await run.dispose()
+  const result = await run.result
+  assert.equal(result.stopReason, 'aborted')
+})
+
+test('non-string env values are dropped instead of crashing spawn', () => {
+  const config = resolveConfig({ command: 'agy', env: { OK: '1', PORT: 8080, FLAG: true } })
+  assert.deepEqual(config.env, { OK: '1' })
+})
+
+test('mode: plan reaches argv as --mode plan and never gets skip-permissions', () => {
+  const config = resolveConfig({ command: 'agy', skipPermissions: true })
+  const args = buildArgs(config, 'default', 'hi', { mode: 'plan' })
+  assert.deepEqual(args, ['--print=hi', '--output-format', 'stream-json', '--mode', 'plan'])
+  assert.equal(args.includes('--dangerously-skip-permissions'), false)
 })
