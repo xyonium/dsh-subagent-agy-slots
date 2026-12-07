@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { classifyExit, classifyStderr, diagnosticText } from '../lib/run.js'
+import { classifyExit, classifyStderr, diagnosticText, exitCodeOf } from '../lib/run.js'
 
 test('exit 75 is reported as a busy slot, not a generic process exit', () => {
   assert.equal(classifyExit(75, 'anything'), 'slot-busy')
@@ -19,4 +19,17 @@ test('diagnostics stay fixed text: no stderr is copied into them', () => {
   const line = diagnosticText('process', 'slot-busy', 'exitCode: 75')
   assert.match(line, /^Subagent failure \(provider: Antigravity; stage: process; category: slot-busy; exitCode: 75\)$/)
   assert.equal(line.includes('token'), false)
+})
+
+test('exitCodeOf reads the seam field exitCode (and tolerates code)', () => {
+  assert.equal(exitCodeOf({ exitCode: 75, signal: null }), 75)
+  assert.equal(exitCodeOf({ exitCode: null, signal: 'SIGTERM' }), undefined)
+  assert.equal(exitCodeOf({ code: 3 }), 3)
+  assert.equal(exitCodeOf(undefined), undefined)
+  assert.equal(exitCodeOf('boom'), undefined)
+})
+
+test('launcher busy text is classified even without an exit code', () => {
+  assert.equal(classifyStderr('SLOT_BUSY: slot 2 is full'), 'slot-busy')
+  assert.equal(classifyStderr('✘ 槽位 2 忙（8 并发已满）'), 'slot-busy')
 })

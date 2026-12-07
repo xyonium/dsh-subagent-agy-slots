@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.1.7] - 2026-12-07
+
+### Fixed
+
+- Exit codes were never read: the module looked for `outcome.code`, while the
+  subprocess seam reports `outcome.exitCode`, so every diagnostic lost its
+  `exitCode` and the 0.1.6 `slot-busy` mapping could not fire. `exitCodeOf()`
+  now reads `exitCode` (and still accepts `code`).
+- Launcher busy text (`SLOT_BUSY` / `槽位 … 忙` / `并发已满`) is classified as
+  `slot-busy` even when no exit code is available.
+
 ## [0.1.6] - 2026-12-07
 
 ### Added
