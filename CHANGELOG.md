@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.1.9] - 2026-12-08
+
+### Fixed
+
+- A single stdout line larger than 1 MiB is now dropped as a whole; previously a
+  newline arriving in the same chunk could bypass the cap, and a line split
+  across chunks could leak its tail into the next frame.
+- `flushStdout()` reuses the same line parser, so a trailing `result` or
+  `step_update` frame without a final newline is no longer discarded.
+
+### Added
+
+- `test/run-lifecycle.test.js`: fake subprocess handles cover oversized lines,
+  unterminated trailing frames, non-zero exit codes, abort, and timeout.
+
 ## [0.1.8] - 2026-12-07
 
 ### Fixed

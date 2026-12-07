@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import test from 'node:test'
+
+import { startAntigravityRun } from '../lib/run.js'
+
+/** Wire a controllable child handle into one run. */
+function harness({ timeoutMs = 1000, controller = new AbortController() } = {}) {
+  const stdout = new EventEmitter()
+  const stderr = new EventEmitter()
+  let settleDone
+  const done = new Promise(resolve => {
+    settleDone = resolve
+  })
+  const handle = {
+    stdout,
+    stderr,
+    done,
+    waitForExit: async () => true,
+    terminate() {},
+  }
+  const run = startAntigravityRun(
+    { prompt: [{ type: 'text', text: 'hi' }], signal: controller.signal },
+    {
+      command: 'agy',
+      args: ['--print=hi'],
+      cwd: process.cwd(),
+      env: {},
+      graceMs: 20,
+      timeoutMs,
+      spawn: () => handle,
+    },
+  )
+  return {
+    run,
+    stdout,
+    finish: (exitCode = 0) => settleDone({ exitCode, signal: null }),
+    abort: () => controller.abort(),
+  }
+}
+
+test('an oversized stdout line is dropped whole, not the frame after it', async () => {
+  const h = harness()
+  h.stdout.emit('data', Buffer.from('x'.repeat(1_100_000)))
+  h.stdout.emit(
+    'data',
+    Buffer.from(`\n${JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'OK' } })}\n`),
+  )
+  h.finish(0)
+  const result = await h.run.result
+  assert.equal(result.stopReason, 'completed')
+  assert.deepEqual(result.output, [{ type: 'text', text: 'OK' }])
+})
+
+test('a trailing result frame without a newline is still parsed', async () => {
+  const h = harness()
+  h.stdout.emit(
+    'data',
+    Buffer.from(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'TAIL' } })),
+  )
+  h.finish(0)
+  const result = await h.run.result
+  assert.equal(result.stopReason, 'completed')
+  assert.deepEqual(result.output, [{ type: 'text', text: 'TAIL' }])
+})
+
+test('a non-zero exit reports its exit code', async () => {
+  const h = harness()
+  h.finish(3)
+  const result = await h.run.result
+  assert.equal(result.stopReason, 'error')
+  assert.match(result.diagnostic, /exitCode: 3/)
+})
+
+test('an abort before the child answers settles as aborted', async () => {
+  const h = harness()
+  h.abort()
+  const result = await h.run.result
+  assert.equal(result.stopReason, 'aborted')
+})
+
+test('a delegation past timeoutMs reports the timeout diagnostic', async () => {
+  const h = harness({ timeoutMs: 10 })
+  const result = await h.run.result
+  assert.equal(result.stopReason, 'error')
+  assert.match(result.diagnostic, /timeout/)
+  assert.match(result.diagnostic, /raise timeoutMs/)
+})
