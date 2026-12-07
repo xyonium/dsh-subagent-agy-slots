@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.1.5] - 2026-12-07
+
+### Fixed
+
+- The shipped `cordis.patch.yml` no longer hard-codes a developer machine path
+  (`/home/...`) and a two-slot configuration. It now inserts the plugin with
+  neutral defaults (`command: agy`, no slots), so a fresh install runs the
+  user's own `agy`; machine-specific launcher paths and account slots belong in
+  the profile patch, which overrides this layer.
+
 ## [0.1.4] - 2026-12-07
 
 ### Changed
