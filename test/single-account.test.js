@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 
 import { apply } from '../lib/index.js'
@@ -62,7 +65,8 @@ test('no slots: registers one implicit provider that leaves AGY_SLOT unset', () 
   const provider = ctx.providers.get('agy-default')
   assert.equal(provider.capabilities.agentOptions, true)
   assert.equal('AGY_SLOT' in provider.env, false)
-  assert.deepEqual(ctx.warnings, [])
+  // 本机没装 agy 时解析器会告警，但不应出现 agy-acc 的误配置告警
+  assert.equal(ctx.warnings.some(w => w.includes('agy-acc')), false)
 })
 
 test('no slots: the tool works when the call omits slot', async () => {
@@ -121,4 +125,23 @@ test('buildArgs for the implicit slot carries no model or effort', () => {
     buildArgs(config, 'default', 'hi'),
     ['--print', 'hi', '--output-format', 'stream-json', '--dangerously-skip-permissions'],
   )
+})
+
+test('no slots + command agy-acc: warns instead of failing at delegation time', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-acc-test-'))
+  const bin = join(dir, 'agy-acc')
+  writeFileSync(bin, '#!/bin/sh\nexit 0\n')
+  chmodSync(bin, 0o755)
+
+  try {
+    const ctx = makeCtx()
+    apply(ctx, { command: bin })
+    assert.deepEqual([...ctx.providers.keys()], ['agy-default'])
+    assert.ok(
+      ctx.warnings.some(message => message.includes('agy-acc') && message.includes('AGY_SLOT')),
+      `expected an agy-acc warning, got: ${JSON.stringify(ctx.warnings)}`,
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
