@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Default `timeoutMs` raised from 15 to 30 minutes: a build+test delegation
+  routinely exceeds 15 minutes, and the stock subagent seam has no timeout at
+  all, so a short cap only killed healthy runs. The timeout diagnostic now says
+  to raise `timeoutMs` instead of reporting a bare `timeout`.
 - Troubleshooting documents `AGY_SLOT_LOCK_PER_SLOT` for running more than one
   `agy` per account slot.
 

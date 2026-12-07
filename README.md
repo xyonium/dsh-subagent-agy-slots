@@ -148,7 +148,7 @@ completion notice, exactly like `subagent_codex` / `subagent_claude_code`.
 | `slots` | `{}` | `{ "<slot>": { model?, effort?, mode?, env? } }`. Each key registers one provider. Empty means single account: one implicit `agy-default` provider and no `AGY_SLOT` injected. |
 | `model` / `effort` / `mode` | — | Plugin-wide fallbacks, used when neither the call nor the slot sets them. |
 | `skipPermissions` | `true` | Adds `--dangerously-skip-permissions` — except in `plan` mode, which never gets it. |
-| `timeoutMs` | `900000` | Hard limit for one delegation. |
+| `timeoutMs` | `1800000` | Hard limit for one delegation (30 min). Raise it for build+test tasks. |
 | `sandbox` | `false` | Passes `--sandbox` to `agy`. |
 | `extraArgs` | `[]` | Appended to the `agy` argv. |
 | `providerPrefix` | `agy` | Provider names become `${prefix}-${slot}`. |

@@ -137,7 +137,7 @@ dsh plugin --profile web add dsh-subagent-agy-slots
 | `slots` | `{}` | `{ "<槽位>": { model?, effort?, mode?, env? } }`，每个 key 注册一个 provider。留空 = 单账号：一个隐式 `agy-default`，不注入 `AGY_SLOT`。 |
 | `model` / `effort` / `mode` | — | 插件级兜底，调用和槽位都没给时生效。 |
 | `skipPermissions` | `true` | 加 `--dangerously-skip-permissions`；`plan` 模式除外。 |
-| `timeoutMs` | `900000` | 单次委派的硬上限。 |
+| `timeoutMs` | `1800000` | 单次委派的硬上限（30 分钟）。跑构建/测试的长任务可以调大。 |
 | `sandbox` | `false` | 给 `agy` 传 `--sandbox`。 |
 | `extraArgs` | `[]` | 追加到 `agy` 的 argv。 |
 | `providerPrefix` | `agy` | provider 名字是 `${prefix}-${slot}`。 |
