@@ -4,24 +4,64 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
-## [0.1.0] - 2026-10-19
+## [0.1.4] - 2026-12-07
+
+### Changed
+
+- Documentation: MCP for `agy` is documented as opt-in (`agy-acc mcp init` +
+  `etc/agy-mcp.env`), and the troubleshooting table no longer claims gacc ships
+  a default MCP configuration.
+- Repository metadata: GitHub description, topics and icon.
+
+## [0.1.3] - 2026-12-07
 
 ### Added
 
-- `subagent_antigravity` delegation tool: runs the official Google Antigravity
-  CLI (`agy --print --output-format stream-json`) as a one-shot, out-of-process
-  coding subagent in the parent workspace.
-- Provider registered as `antigravity` on `ctx.subagents`; out-of-process
-  capability advertisement, no inherited parent context.
-- Automatic `agy` discovery: configured path, `PATH`, and the official installer
-  location `~/.local/bin` plus Homebrew/npm-global fallbacks; Windows candidate
-  names (`agy.exe`, `agy.cmd`, `agy.bat`).
-- Configuration schema with defaults: `providerName`, `command`, `model`
-  (default `gemini-4-argon-medium`), `effort`, `mode`, `skipPermissions`,
-  `sandbox`, `timeoutMs`, `disposeGraceMs`, `env`, `extraArgs`.
-- Run layer: NDJSON event parsing (`init` / `step_update` / `result`), final
-  answer selection, terminal status mapping, timeout and cancellation handling,
-  permission-denied detection, and fixed safe diagnostics that never carry
-  stderr, paths or credentials.
-- Bilingual documentation (English / 中文), `npm run smoke` end-to-end check
-  against a real Antigravity CLI, and 34 unit tests.
+- Single-account mode: with no `slots` configured the bundle registers one
+  implicit provider (`agy-default`) and never injects `AGY_SLOT`, so the
+  `antigravity` tool works with the launcher's default `$HOME` and an omitted
+  `slot` argument.
+- `test/single-account.test.js`: covers implicit provider registration,
+  slot-less delegation, explicit-slot rejection, per-slot `AGY_SLOT`, default-slot
+  fallback and the implicit argv.
+
+### Changed
+
+- A profile whose `command` is `agy-acc` while `slots` is empty logs a warning at
+  mount time instead of failing on the first delegation.
+
+## [0.1.2] - 2026-12-06
+
+### Changed
+
+- README rewritten around a from-zero flow: install `agy`, create slots with
+  [gacc](https://github.com/xyonium/gacc), log in per slot, install the bundle,
+  configure the profile patch, delegate.
+- Searchable title (`DeepSeek Harness Subagent for Google Antigravity CLI`) and a
+  three-bullet value proposition instead of a keyword list.
+- Icon (SVG source, 180/512 PNG) and a plugin-market index (format 1).
+
+## [0.1.1] - 2026-12-06
+
+### Fixed
+
+- `repository`, `homepage` and `bugs` now point at the published source
+  repository, so npm and directory listings can link package and code.
+
+### Added
+
+- README install section, including the step that selects the bundle in the
+  **Plugins** page (installing the package alone does not mount it).
+
+## [0.1.0] - 2026-12-06
+
+### Added
+
+- `antigravity` delegation tool: runs the official Google Antigravity CLI
+  (`agy --print --output-format stream-json`) as a one-shot, out-of-process
+  subagent, with `slot`, `model`, `effort` and `mode` selectable per call.
+- One provider per account slot (`agy-2`, `agy-4`, …) that advertises
+  `capabilities.agentOptions`, so the stock activation seam (cards, completion
+  notices, `job_kill`) is preserved while model and effort stay per-call.
+- `mode: plan` never receives `--dangerously-skip-permissions`.
+- Bilingual README, MIT license, no third-party runtime dependencies.

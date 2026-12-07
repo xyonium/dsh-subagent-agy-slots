@@ -1,6 +1,6 @@
 {
   "name": "dsh-subagent-agy-slots",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "DeepSeek Harness subagent tool for the official Google Antigravity CLI (agy): per-call slot, model, effort and mode.",
   "type": "module",
   "main": "lib/index.js",
@@ -18,6 +18,8 @@
     "lib",
     "cordis.patch.yml",
     "README.md",
+    "README.zh.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "dsh": {
