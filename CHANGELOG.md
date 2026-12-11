@@ -4,6 +4,35 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.2.2] - 2026-12-11
+
+Regression fixes found by the verification pass on 0.2.1.
+
+### Fixed
+
+- A probe that hits `modelsTimeoutMs` is reported as a timeout again. The 0.2.1
+  fix routed the deadline through the abort path, so every timeout surfaced as
+  `AbortError` and slots with configured `models` answered "live query failed
+  (aborted)".
+- A probe abandoned by its last caller leaves the in-flight map before it is
+  aborted, so a retry or `refresh: true` arriving while the child is still
+  shutting down starts a fresh probe instead of failing with `AbortError`.
+- A caller-driven abort settles immediately even when the child never exits;
+  teardown no longer waits out the whole timeout before answering.
+- A teardown cancellation is re-thrown instead of being answered by the
+  configured-models fallback.
+- Effort precedence now follows the layer that supplied the model: a
+  plugin-wide suffixed `model` no longer overrides an explicit slot `effort`.
+- Multi-slot parameter hints no longer claim "agy default" just because
+  `defaultSlot` happens to set no defaults; single-account fallbacks and
+  delegations never print `slot default`.
+
+### Tests
+
+- 71 total: timeout classification, abort-then-read, teardown with a hung
+  child, oversized stdout truncation, per-configuration hints, registration
+  rollback, layered effort precedence.
+
 ## [0.2.1] - 2026-12-11
 
 Second review round (gemini-4-neon, xhigh) on 0.2.0. Fixes below; the discovery

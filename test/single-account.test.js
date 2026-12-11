@@ -253,3 +253,23 @@ test('an effort-suffixed model id wins over the slot default effort', () => {
     ['--print=hi', '--output-format', 'stream-json', '--model', 'claude-opus-5-5', '--effort', 'medium', '--dangerously-skip-permissions'],
   )
 })
+
+test('effort precedence follows the layer that supplied the model', () => {
+  const argv = (config, slot, overrides = {}) => buildArgs(config, slot, 'hi', overrides).slice(3)
+
+  // Plugin-wide suffixed model must not beat an explicit slot effort.
+  assert.deepEqual(
+    argv(resolveConfig({ command: 'agy', model: 'gemini-4-hydrogen-xhigh', slots: { 9: { effort: 'low' } } }), '9'),
+    ['--model', 'gemini-4-hydrogen', '--effort', 'low', '--dangerously-skip-permissions'],
+  )
+  // A slot model's suffix names the effort when the slot sets none.
+  assert.deepEqual(
+    argv(resolveConfig({ command: 'agy', slots: { 9: { model: 'gemini-4-hydrogen-xhigh' } } }), '9'),
+    ['--model', 'gemini-4-hydrogen', '--effort', 'xhigh', '--dangerously-skip-permissions'],
+  )
+  // A plugin-wide suffixed model still supplies its effort.
+  assert.deepEqual(
+    argv(resolveConfig({ command: 'agy', model: 'gemini-4-hydrogen-xhigh' }), 'default'),
+    ['--model', 'gemini-4-hydrogen', '--effort', 'xhigh', '--dangerously-skip-permissions'],
+  )
+})

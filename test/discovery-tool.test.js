@@ -202,6 +202,34 @@ test('unknown slot, bad refresh type, and unresolvable launcher fail loudly', as
   )
 })
 
+test('a failing delegation registration unregisters the discovery tool', () => {
+  const ctx = makeCtx()
+  const register = ctx.tools.register
+  ctx.tools.register = tool => {
+    if (tool.name === 'antigravity') throw new Error('name already in use')
+    return register(tool)
+  }
+  assert.throws(() => apply(ctx, { command: launcher, slots: { 2: {} } }), /name already in use/)
+  assert.equal(ctx.registered.has('list_antigravity_models'), false)
+})
+
+test('single-account fallback and delegation never mention a slot', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, models: ['gemini-4-hydrogen'] })
+  ctx.subprocess.spawn = () => {
+    throw new Error('spawn EACCES')
+  }
+  const text = await ctx.tools.get('list_antigravity_models').execute({}, { agent: {}, signal: undefined })
+  assert.match(text, /^account: live query failed/)
+  await assert.rejects(
+    ctx.tools.get('antigravity').execute(
+      { description: 'x', prompt: 'y', slot: 'default' },
+      { agent: {}, signal: new AbortController().signal },
+    ),
+    /configures no slots/,
+  )
+})
+
 test('a single-account profile rejects any explicit slot, even "default"', async () => {
   const ctx = makeCtx()
   apply(ctx, { command: launcher })
@@ -220,6 +248,22 @@ test('the delegation description drops the discovery hint when that tool failed 
   }
   apply(ctx, { command: launcher, slots: { 2: {} } })
   assert.equal(ctx.registered.get('antigravity').description.includes('list_antigravity_models'), false)
+})
+
+test('default hints stay truthful per configuration shape', () => {
+  const multi = makeCtx()
+  apply(multi, { command: launcher, defaultSlot: '9', slots: { 2: { model: 'gemini-4-hydrogen', effort: 'low' }, 9: {} } })
+  const multiFields = multi.registered.get('antigravity').parameters.properties
+  for (const field of ['model', 'effort', 'mode']) {
+    assert.match(multiFields[field].description, /slot default/)
+    assert.equal(multiFields[field].description.includes('agy default'), false)
+  }
+
+  const single = makeCtx()
+  apply(single, { command: launcher, model: 'gemini-4-hydrogen' })
+  const singleFields = single.registered.get('antigravity').parameters.properties
+  assert.match(singleFields.model.description, /configured default \(model gemini-4-hydrogen\)/)
+  assert.match(singleFields.effort.description, /agy default/)
 })
 
 test('configured model ids are capped in the parameter description', () => {

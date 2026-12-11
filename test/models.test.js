@@ -93,11 +93,17 @@ function fakeRunner(listing, stderr = '', options = {}) {
         off: () => {},
       },
       done,
-      terminate() { finish({ exitCode: null, signal: 'SIGTERM' }) },
+      terminate() {
+        if (options.terminateNoop === true) return
+        finish({ exitCode: null, signal: 'SIGTERM' })
+      },
     }
     // The real provider resolves `done` with a signal outcome on abort.
-    spec.signal?.addEventListener?.('abort', () => finish({ exitCode: null, signal: 'SIGTERM' }))
-    setTimeout(() => {
+    spec.signal?.addEventListener?.('abort', () => {
+      if (options.terminateNoop === true) return
+      finish({ exitCode: null, signal: 'SIGTERM' })
+    })
+    if (options.hang !== true) setTimeout(() => {
       for (const chunk of Array.isArray(listing) ? listing : [listing]) {
         for (const handler of handlers.out) handler(Buffer.from(chunk))
       }
@@ -411,4 +417,74 @@ test('single-account listings never invent a slot name', () => {
   const text = formatCatalog('default', parseModels(LISTING), { command: '/usr/bin/agy', scope: 'account' })
   assert.match(text, /^account — 8 models \(live\)/)
   assert.equal(text.includes('slot default'), false)
+})
+
+test('a timeout reports the deadline, not AbortError', async () => {
+  const runner = fakeRunner([], '', { hang: true })
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 50,
+    timeoutMs: 20,
+    ttlMs: 10_000,
+  })
+  await assert.rejects(catalog.read({ key: '9', env: {} }), /did not answer within/)
+})
+
+test('a read right after the last caller aborts starts a fresh probe', async () => {
+  const runner = fakeRunner(LISTING, '', { delayMs: 250 })
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 100,
+    timeoutMs: 5000,
+    ttlMs: 10_000,
+  })
+  const controller = new AbortController()
+  const first = catalog.read({ key: '9', env: {}, signal: controller.signal })
+  controller.abort()
+  // The dying probe must not be handed to the next caller.
+  const second = catalog.read({ key: '9', env: {}, refresh: true })
+  await assert.rejects(first, /abort/i)
+  const result = await second
+  assert.equal(result.entries.length, 8)
+  assert.equal(runner.calls.length, 2)
+})
+
+test('teardown settles a caller even when the child never exits', async () => {
+  const runner = fakeRunner([], '', { hang: true, terminateNoop: true })
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 100,
+    timeoutMs: 60_000,
+    ttlMs: 10_000,
+  })
+  const call = catalog.read({ key: '9', env: {} })
+  catalog.clear()
+  await assert.rejects(call, /abort/i)
+})
+
+test('oversized stdout is truncated and never cached', async () => {
+  const huge = 'x'.repeat(300 * 1024)
+  const runner = fakeRunner([huge, '\ngemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\n'])
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 100,
+    timeoutMs: 5000,
+    ttlMs: 10_000,
+  })
+  const result = await catalog.read({ key: '9', env: {} })
+  assert.equal(result.truncated, true)
+  assert.equal(result.entries.length, 0)
+  assert.equal(catalog.peek('9'), undefined)
 })
