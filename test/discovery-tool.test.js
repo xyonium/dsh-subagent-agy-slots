@@ -96,7 +96,7 @@ test('no argument summarizes slots without probing any account', async () => {
   apply(ctx, { command: launcher, defaultSlot: '9', slots: { 2: { model: 'gemini-4-hydrogen', effort: 'medium' }, 9: {} } })
   const text = await ctx.tools.get('list_antigravity_models').execute({}, exec)
   assert.match(text, /slot 2: default model gemini-4-hydrogen, effort medium; not queried yet/)
-  assert.match(text, /slot 9: default agy defaults/)
+  assert.match(text, /slot 9: default none/)
   assert.equal(ctx.spawns.length, 0)
 })
 

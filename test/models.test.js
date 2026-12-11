@@ -50,6 +50,17 @@ test('formatCatalog renders usable base ids, efforts, and the pass-through hint'
   assert.match(text, /model: "gemini-4-hydrogen", effort: "high"/)
 })
 
+test('the diagnostic prefers an auth line over log spam and stays short', () => {
+  const stderr = [
+    'I1211 16:27:36.250284  226 server.go:5749] Waiting for migrations',
+    'W1211 16:27:36.250399  107 cache.go:272] error getting token source: You are not logged into Antigravity.',
+    'E1211 16:27:36.250499  107 file_watcher.go:194] skipping empty or temp file:',
+  ].join('\n')
+  const text = formatCatalog('default', [], { command: '/usr/local/bin/agy', exitCode: 1, stderr })
+  assert.match(text, /Diagnostic: W1211 .*You are not logged into Antigravity\./)
+  assert.match(text, /`agy models` exited 1/)
+})
+
 test('an empty listing points at the right login command for the launcher', () => {
   assert.match(formatCatalog('default', [], { command: '/usr/local/bin/agy' }), /check it with `agy login`/)
   assert.match(formatCatalog('9', [], { command: '/opt/gacc/agy-acc' }), /agy-acc 9 --check/)
@@ -60,24 +71,29 @@ test('formatCatalog explains an empty listing instead of rendering nothing', () 
   assert.match(text, /no models returned/)
   assert.match(text, /agy-acc 9 --check/)
   assert.match(text, /exited 1/)
-  assert.match(text, /Last stderr line: not logged in/)
+  assert.match(text, /Diagnostic: not logged in/)
 })
 
 /** Spawn stand-in that replays one listing and counts invocations. */
-function fakeRunner(listing) {
+function fakeRunner(listing, stderr = '') {
   const calls = []
   const spawn = spec => {
     calls.push(spec)
-    const handlers = []
+    const handlers = { out: [], err: [] }
     const child = {
-      stdout: { on: (event, handler) => { if (event === 'data') handlers.push(handler) } },
-      stderr: { on: () => {} },
+      stdout: { on: (event, handler) => { if (event === 'data') handlers.out.push(handler) } },
+      stderr: { on: (event, handler) => { if (event === 'data') handlers.err.push(handler) } },
       done: Promise.resolve({ exitCode: 0, signal: null }),
       terminate() {},
     }
     // Deliver before the resolved `done` continuation runs.
     queueMicrotask(() => {
-      for (const handler of handlers) handler(Buffer.from(listing))
+      for (const chunk of Array.isArray(listing) ? listing : [listing]) {
+        for (const handler of handlers.out) handler(Buffer.from(chunk))
+      }
+      for (const chunk of Array.isArray(stderr) ? stderr : [stderr]) {
+        for (const handler of handlers.err) handler(Buffer.from(chunk))
+      }
     })
     return child
   }
@@ -122,6 +138,27 @@ test('createCatalog caches per slot, deduplicates, and refreshes on demand', asy
   const stale = await catalog.read({ key: '9', env: { AGY_SLOT: '9' } })
   assert.equal(stale.cached, false)
   assert.equal(runner.calls.length, 4)
+})
+
+test('the stderr sample keeps the early auth failure even when noise follows', async () => {
+  const noise = 'E1211 file_watcher.go:194] skipping empty or temp file:\n'.repeat(120)
+  const runner = fakeRunner(
+    [],
+    ['W1211 cache.go:272] error getting token source: You are not logged into Antigravity.\n', noise],
+  )
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 1000,
+    timeoutMs: 5000,
+    ttlMs: 10_000,
+  })
+  const result = await catalog.read({ key: 'default', env: {} })
+  assert.equal(result.entries.length, 0)
+  assert.match(result.stderr, /You are not logged into Antigravity/)
+  assert.ok(result.stderr.length <= 4096 + 1024 + 1, `stderr sample grew to ${result.stderr.length}`)
 })
 
 test('concurrent reads share one probe', async () => {
