@@ -92,6 +92,9 @@ dsh plugin --profile web add dsh-subagent-agy-slots
 `slots` 下每个 key 会注册成一个 provider（`agy-2`、`agy-4`…），并且必须在 `agy-acc` 里存在对应槽位
 （即 `$AGSW_HOME/slots/<key>`）。`command: agy` 时这些 key 只是 provider 名字，所有调用都落到同一个账号。
 
+`models` 是可选的，只在工具描述里预先声明 id；不写它，直接调 `list_antigravity_models`
+（见「模型发现」）向账号查真实列表即可。
+
 **只有一个账号？`slots` 整个省掉。** 插件会注册一个隐式 provider（`agy-default`），并且**不注入**
 `AGY_SLOT`，工具不带 `slot` 参数也能用：
 

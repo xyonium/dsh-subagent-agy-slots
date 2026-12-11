@@ -166,6 +166,18 @@ test('an aborted call fails as cancelled instead of returning configured models'
   )
 })
 
+test('an aborted call is cancelled on the summary path and on a cache hit', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, slots: { 2: {}, 9: {} } })
+  const tool = ctx.tools.get('list_antigravity_models')
+  await tool.execute({ slot: '9' }, exec) // warm the cache
+  const controller = new AbortController()
+  controller.abort()
+  const aborted = { agent: {}, signal: controller.signal }
+  await assert.rejects(tool.execute({}, aborted), /abort/i)
+  await assert.rejects(tool.execute({ slot: '9' }, aborted), /abort/i)
+})
+
 test('empty slot, and refresh without a slot, are rejected', async () => {
   const ctx = makeCtx()
   apply(ctx, { command: launcher, slots: { 2: {}, 9: {} } })

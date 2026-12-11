@@ -103,6 +103,9 @@ Each key under `slots` becomes a provider (`agy-2`, `agy-4`, …) and must exist
 `agy-acc` (i.e. under `$AGSW_HOME/slots/<key>`). With `command: agy`, the keys only name providers —
 every call hits the same account.
 
+`models` is optional and only pre-announces ids in the tool description; leave it out and call
+`list_antigravity_models` (see *Model discovery*) to read the real list from the account instead.
+
 **Single account? Skip `slots` entirely.** The bundle then registers one implicit provider
 (`agy-default`) and never sets `AGY_SLOT`, so the tool works with no `slot` argument:
 

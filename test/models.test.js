@@ -271,3 +271,55 @@ test('a busy slot is reported as contention, not as a missing login', () => {
   assert.match(text, /AGY_SLOT_LOCK_PER_SLOT/)
   assert.equal(text.includes('logged in'), false)
 })
+
+test('an aborted caller never starts a probe or reads cached data', async () => {
+  const runner = fakeRunner(LISTING)
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 1000,
+    timeoutMs: 5000,
+    ttlMs: 10_000,
+  })
+  const aborted = new AbortController()
+  aborted.abort()
+  await assert.rejects(catalog.read({ key: '9', env: {}, signal: aborted.signal }), /abort/i)
+  assert.equal(runner.calls.length, 0)
+
+  // Warm the cache, then abort: the cached row must not be returned either.
+  await catalog.read({ key: '9', env: {} })
+  await assert.rejects(catalog.read({ key: '9', env: {}, signal: aborted.signal }), /abort/i)
+  assert.equal(runner.calls.length, 1)
+})
+
+test('clear() aborts an outstanding probe instead of letting it hold the slot', async () => {
+  let captured
+  const catalog = createCatalog({
+    spawn: spec => {
+      captured = spec
+      return {
+        stdout: { on() {}, off() {} },
+        stderr: { on() {}, off() {} },
+        done: new Promise(() => {}),
+        terminate() {},
+      }
+    },
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 1000,
+    timeoutMs: 5000,
+    ttlMs: 10_000,
+  })
+  void catalog.read({ key: '9', env: {} })
+  assert.equal(captured.signal.aborted, false)
+  catalog.clear()
+  assert.equal(captured.signal.aborted, true)
+})
+
+test('a cached empty listing still says that it is cached', () => {
+  const text = formatCatalog('9', [], { cached: true, ageMs: 30_000, exitCode: 0 })
+  assert.match(text, /no models returned \(cached, 30s ago\)/)
+})
