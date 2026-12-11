@@ -129,7 +129,7 @@ test('a single implicit account is queried directly and leaves AGY_SLOT unset', 
   const ctx = makeCtx()
   apply(ctx, { command: launcher })
   const text = await ctx.tools.get('list_antigravity_models').execute({}, exec)
-  assert.match(text, /^slot default — 3 models/)
+  assert.match(text, /^account — 3 models/)
   assert.equal(ctx.spawns[0].env.AGY_SLOT, undefined)
 })
 
@@ -200,4 +200,43 @@ test('unknown slot, bad refresh type, and unresolvable launcher fail loudly', as
     broken.tools.get('list_antigravity_models').execute({ slot: '2' }, exec),
     /antigravity: .*not an executable file/i,
   )
+})
+
+test('a single-account profile rejects any explicit slot, even "default"', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher })
+  const tool = ctx.tools.get('list_antigravity_models')
+  await assert.rejects(tool.execute({ slot: 'default' }, exec), /configures no slots/)
+  const text = await tool.execute({}, exec)
+  assert.match(text, /^account — 3 models/)
+})
+
+test('the delegation description drops the discovery hint when that tool failed to mount', () => {
+  const ctx = makeCtx()
+  const register = ctx.tools.register
+  ctx.tools.register = tool => {
+    if (tool.name === 'list_antigravity_models') throw new Error('name already in use')
+    return register(tool)
+  }
+  apply(ctx, { command: launcher, slots: { 2: {} } })
+  assert.equal(ctx.registered.get('antigravity').description.includes('list_antigravity_models'), false)
+})
+
+test('configured model ids are capped in the parameter description', () => {
+  const models = Array.from({ length: 14 }, (_, index) => `model-${index}`)
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, slots: { 9: { models } } })
+  const description = ctx.registered.get('antigravity').parameters.properties.model.description
+  assert.match(description, /model-11, …/)
+  assert.equal(description.includes('model-12'), false)
+})
+
+test('modelsTtlMs: 0 is described and reported as disabled caching', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, slots: { 2: {}, 9: {} }, modelsTtlMs: 0 })
+  const tool = ctx.tools.get('list_antigravity_models')
+  assert.match(tool.description, /Caching is disabled/)
+  const text = await tool.execute({}, exec)
+  assert.match(text, /slot 2: default none; caching disabled/)
+  assert.equal(text.includes('refresh: true'), false)
 })

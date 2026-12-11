@@ -8,8 +8,8 @@ out of the box; pair it with [gacc](https://github.com/xyonium/gacc) when you wa
 slots, each with its own `$HOME` and egress.
 
 - **Per-call routing** — the stock `dsh-tool-subagent` binds one provider to one fixed model; this
-  bundle registers one tool, `antigravity`, that picks the account, model, effort and mode per
-  delegation.
+  bundle registers one delegation tool, `antigravity`, that picks the account, model, effort and
+  mode per delegation, plus `list_antigravity_models` for live route discovery.
 - **Isolated account slots** — slot = its own `$HOME` = its own `agy` login (and, with gacc, its own
   egress IP). No `--profile` hack, no shared credential file.
 - **Native lifecycle, read-only guard** — subagent cards, completion notices, `list_agents` and
@@ -103,8 +103,9 @@ Each key under `slots` becomes a provider (`agy-2`, `agy-4`, …) and must exist
 `agy-acc` (i.e. under `$AGSW_HOME/slots/<key>`). With `command: agy`, the keys only name providers —
 every call hits the same account.
 
-`models` is optional and only pre-announces ids in the tool description; leave it out and call
-`list_antigravity_models` (see *Model discovery*) to read the real list from the account instead.
+`models` is optional: it pre-announces ids in the `model` parameter description and is used as a
+fallback when a live probe fails. Leave it out and call `list_antigravity_models` (see *Model
+discovery*) to read the real list from the account instead.
 
 **Single account? Skip `slots` entirely.** The bundle then registers one implicit provider
 (`agy-default`) and never sets `AGY_SLOT`, so the tool works with no `slot` argument:
@@ -121,7 +122,8 @@ every call hits the same account.
 
 ### 6. Delegate a task
 
-The model now sees one more tool:
+The model now sees two tools — `antigravity` for delegations and `list_antigravity_models` for
+per-slot route discovery. Start with a delegation:
 
 ```json
 {
@@ -151,7 +153,7 @@ completion notice, exactly like `subagent_codex` / `subagent_claude_code`.
 | `slots` | `{}` | `{ "<slot>": { model?, effort?, mode?, models?, env? } }`. Each key registers one provider. Empty means single account: one implicit `agy-default` provider and no `AGY_SLOT` injected. |
 | `slots.<id>.models` / `models` | `[]` | Optional model ids to advertise for a slot (per-slot wins over plugin-wide). Advisory only: it feeds the tool description and is never an allow-list. |
 | `modelsTimeoutMs` | `60000` | Deadline for one `agy models` discovery probe. |
-| `modelsTtlMs` | `600000` | How long a discovered model list stays cached (10 min). |
+| `modelsTtlMs` | `600000` | How long a discovered model list stays cached (10 min). `0` disables caching. |
 | `model` / `effort` / `mode` | — | Plugin-wide fallbacks, used when neither the call nor the slot sets them. |
 | `skipPermissions` | `true` | Adds `--dangerously-skip-permissions` — except in `plan` mode, which never gets it. |
 | `timeoutMs` | `1800000` | Hard limit for one delegation (30 min). Raise it for build+test tasks. |
@@ -187,8 +189,8 @@ The bundle therefore registers a second tool, `list_antigravity_models`:
 | `{ "slot": "9", "refresh": true }` | Bypasses the cache and asks `agy` again. |
 
 `agy models` lists concrete ids such as `gemini-4-hydrogen-xhigh`; the tool folds those back
-into `gemini-4-hydrogen — effort: low | medium | high | xhigh`, because a delegation takes a
-base id plus `effort`. Family variants that are not efforts (`Orchestrator (Neon)`) keep
+into `gemini-4-hydrogen — Gemini 4 Hydrogen — effort: low | medium | high | xhigh`, because a
+delegation takes a base id plus `effort`. Family variants that are not efforts (`Orchestrator (Neon)`) keep
 their own row. Both spellings work when delegating:
 
 ```jsonc

@@ -4,6 +4,37 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.2.1] - 2026-12-11
+
+Second review round (gemini-4-neon, xhigh) on 0.2.0. Fixes below; the discovery
+tool keeps its shape.
+
+### Fixed
+
+- A cancelled `list_antigravity_models` call no longer leaves an orphaned
+  `agy models` holding the slot's `agy-acc` lock: the probe stops once its last
+  waiter leaves, and plugin teardown aborts every outstanding probe.
+- A signalled or non-zero `agy models` exit is never rendered as a live catalog.
+  Partial stdout from a failed probe is discarded, and the message reports the
+  signal or exit code instead of implying a missing login.
+- `modelsTtlMs: 0` really disables caching (and the tool says so); empty and
+  truncated listings are no longer cached for ten minutes.
+- `--model <base>-<effort>` no longer conflicts with a slot's default `--effort`:
+  the suffix becomes `--effort`, and an explicit call `effort` still wins.
+- Single-account profiles no longer print `slot default` (a name that cannot be
+  passed) and reject an explicit `slot` argument.
+- Descriptions: plugin-wide defaults are named in single-account mode,
+  `refresh` is documented as requiring `slot` when several slots exist, and a
+  sub-minute `modelsTtlMs` is rendered in seconds.
+- If the delegation tool fails to register, the discovery tool is unregistered
+  too instead of staying orphaned.
+
+### Tests
+
+- 63 total: probe abort/teardown, signalled and partial-failure listings,
+  `modelsTtlMs: 0`, effort-suffix argv, single-account scope, registration
+  rollback, description caps.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

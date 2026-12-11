@@ -47,7 +47,8 @@ test('formatCatalog renders usable base ids, efforts, and the pass-through hint'
   assert.match(text, /^slot 9 — 8 models \(cached, 4s ago\)/)
   assert.match(text, /gemini-4-hydrogen — Gemini 4 Hydrogen — effort: low \| medium \| high/)
   assert.match(text, /gemini-pro-orchestrator-neon — Orchestrator \(Neon\)/)
-  assert.match(text, /model: "gemini-4-hydrogen", effort: "high"/)
+  // The example is derived from the first grouped row, not hardcoded.
+  assert.match(text, /antigravity\(\{ model: "[a-z0-9.-]+", effort: "[a-z]+" \}\)/)
 })
 
 test('the diagnostic prefers an auth line over log spam and stays short', () => {
@@ -74,28 +75,37 @@ test('formatCatalog explains an empty listing instead of rendering nothing', () 
   assert.match(text, /Diagnostic: not logged in/)
 })
 
-/** Spawn stand-in that replays one listing and counts invocations. */
+/** Spawn stand-in that replays one listing, honours abort, and counts invocations. */
 function fakeRunner(listing, stderr = '', options = {}) {
   const calls = []
   const spawn = spec => {
     calls.push(spec)
     const handlers = { out: [], err: [] }
-    const outcome = { exitCode: options.exitCode ?? 0, signal: null }
+    let finish
+    const done = new Promise(resolve => { finish = resolve })
     const child = {
-      stdout: { on: (event, handler) => { if (event === 'data') handlers.out.push(handler) } },
-      stderr: { on: (event, handler) => { if (event === 'data') handlers.err.push(handler) } },
-      done: Promise.resolve(outcome),
-      terminate() {},
+      stdout: {
+        on: (event, handler) => { if (event === 'data') handlers.out.push(handler) },
+        off: () => {},
+      },
+      stderr: {
+        on: (event, handler) => { if (event === 'data') handlers.err.push(handler) },
+        off: () => {},
+      },
+      done,
+      terminate() { finish({ exitCode: null, signal: 'SIGTERM' }) },
     }
-    // Deliver before the resolved `done` continuation runs.
-    queueMicrotask(() => {
+    // The real provider resolves `done` with a signal outcome on abort.
+    spec.signal?.addEventListener?.('abort', () => finish({ exitCode: null, signal: 'SIGTERM' }))
+    setTimeout(() => {
       for (const chunk of Array.isArray(listing) ? listing : [listing]) {
         for (const handler of handlers.out) handler(Buffer.from(chunk))
       }
       for (const chunk of Array.isArray(stderr) ? stderr : [stderr]) {
         for (const handler of handlers.err) handler(Buffer.from(chunk))
       }
-    })
+      finish({ exitCode: options.exitCode ?? 0, signal: options.signal ?? null })
+    }, options.delayMs ?? 0)
     return child
   }
   return { spawn, calls }
@@ -261,7 +271,8 @@ test('peek hides an expired entry and clear() drops in-flight results', async ()
 
   const inflight = catalog.read({ key: '2', env: {}, refresh: true })
   catalog.clear()
-  await inflight
+  // Teardown cancels the outstanding probe, so its caller is cancelled too.
+  await assert.rejects(inflight, /abort/i)
   assert.equal(catalog.peek('2'), undefined)
 })
 
@@ -313,7 +324,7 @@ test('clear() aborts an outstanding probe instead of letting it hold the slot', 
     timeoutMs: 5000,
     ttlMs: 10_000,
   })
-  void catalog.read({ key: '9', env: {} })
+  catalog.read({ key: '9', env: {} }).catch(() => {})
   assert.equal(captured.signal.aborted, false)
   catalog.clear()
   assert.equal(captured.signal.aborted, true)
@@ -322,4 +333,82 @@ test('clear() aborts an outstanding probe instead of letting it hold the slot', 
 test('a cached empty listing still says that it is cached', () => {
   const text = formatCatalog('9', [], { cached: true, ageMs: 30_000, exitCode: 0 })
   assert.match(text, /no models returned \(cached, 30s ago\)/)
+})
+
+test('aborting the last caller stops the probe instead of holding the slot', async () => {
+  const runner = fakeRunner(LISTING, '', { delayMs: 200 })
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 100,
+    timeoutMs: 5000,
+    ttlMs: 10_000,
+  })
+  const controller = new AbortController()
+  const call = catalog.read({ key: '9', env: {}, signal: controller.signal })
+  controller.abort()
+  await assert.rejects(call, /abort/i)
+  assert.equal(runner.calls[0].signal.aborted, true)
+  // The slot is free again: the next call starts a fresh probe.
+  await catalog.read({ key: '9', env: {} })
+  assert.equal(runner.calls.length, 2)
+})
+
+test('a signalled probe reports the signal instead of a missing login', async () => {
+  const runner = fakeRunner([], '', { exitCode: null, signal: 'SIGKILL' })
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 100,
+    timeoutMs: 5000,
+    ttlMs: 10_000,
+  })
+  const result = await catalog.read({ key: '9', env: {} })
+  assert.equal(result.entries.length, 0)
+  assert.equal(result.signal, 'SIGKILL')
+  const text = formatCatalog('9', result.entries, result)
+  assert.match(text, /terminated by SIGKILL/)
+})
+
+test('partial output from a failed probe is not presented as a catalog', async () => {
+  const runner = fakeRunner(['gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\n'], '', { exitCode: 1 })
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 100,
+    timeoutMs: 5000,
+    ttlMs: 10_000,
+  })
+  const result = await catalog.read({ key: '9', env: {} })
+  assert.equal(result.entries.length, 0)
+  assert.match(formatCatalog('9', result.entries, result), /exited 1/)
+})
+
+test('modelsTtlMs: 0 disables the cache entirely', async () => {
+  const runner = fakeRunner(LISTING)
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 100,
+    timeoutMs: 5000,
+    ttlMs: 0,
+  })
+  await catalog.read({ key: '9', env: {} })
+  assert.equal(catalog.peek('9'), undefined)
+  await catalog.read({ key: '9', env: {} })
+  assert.equal(runner.calls.length, 2)
+})
+
+test('single-account listings never invent a slot name', () => {
+  const text = formatCatalog('default', parseModels(LISTING), { command: '/usr/bin/agy', scope: 'account' })
+  assert.match(text, /^account — 8 models \(live\)/)
+  assert.equal(text.includes('slot default'), false)
 })

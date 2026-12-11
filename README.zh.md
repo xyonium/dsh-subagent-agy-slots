@@ -6,8 +6,9 @@
 模型、推理强度和模式。单账号开箱可用；想要真正的多账号槽位（每个槽位独立 `$HOME`、独立出口）
 就配合 [gacc](https://github.com/xyonium/gacc)。
 
-- **逐次路由** —— 官方 `dsh-tool-subagent` 把一个 provider 绑死一个模型；这里只注册一个工具
-  `antigravity`，账号、模型、强度、模式都在调用时决定。
+- **逐次路由** —— 官方 `dsh-tool-subagent` 把一个 provider 绑死一个模型；这里注册两个工具：
+  `antigravity` 负责委派，`list_antigravity_models` 负责按槽位查真实模型；账号、模型、强度、
+  模式都在调用时决定。
 - **槽位是真隔离** —— 一个槽位 = 一套 `$HOME` = 一个 `agy` 登录态（配合 gacc 还有独立出口 IP），
   不用 `--profile` 之类的 hack，也不共享凭据文件。
 - **原生生命周期 + 只读保护** —— 子代理卡片、完成通知、`list_agents`、`job_kill` 都是官方的；
@@ -92,8 +93,8 @@ dsh plugin --profile web add dsh-subagent-agy-slots
 `slots` 下每个 key 会注册成一个 provider（`agy-2`、`agy-4`…），并且必须在 `agy-acc` 里存在对应槽位
 （即 `$AGSW_HOME/slots/<key>`）。`command: agy` 时这些 key 只是 provider 名字，所有调用都落到同一个账号。
 
-`models` 是可选的，只在工具描述里预先声明 id；不写它，直接调 `list_antigravity_models`
-（见「模型发现」）向账号查真实列表即可。
+`models` 是可选的：它把 id 写进 `model` 参数说明，并在实时探测失败时兜底。不写它，直接调
+`list_antigravity_models`（见「模型发现」）向账号查真实列表即可。
 
 **只有一个账号？`slots` 整个省掉。** 插件会注册一个隐式 provider（`agy-default`），并且**不注入**
 `AGY_SLOT`，工具不带 `slot` 参数也能用：
@@ -110,7 +111,7 @@ dsh plugin --profile web add dsh-subagent-agy-slots
 
 ### 6. 派活
 
-模型会多出一个工具：
+模型会多出两个工具：`antigravity` 负责委派，`list_antigravity_models` 负责按槽位查模型。先看委派：
 
 ```json
 {
