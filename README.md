@@ -179,7 +179,7 @@ The bundle therefore registers a second tool, `list_antigravity_models`:
 
 | Call | Result |
 |---|---|
-| `{}` | One line per configured slot: its default `model`/`effort` and whether a listing is already cached. |
+| `{}` | With several slots configured: one line per slot (its effective default `model`/`effort`/`mode` and whether a listing is cached). With zero or one slot there is nothing to summarize, so it queries that account directly. |
 | `{ "slot": "9" }` | Runs `agy models` inside that slot (cached 10 min) and folds the result into base model → available efforts. |
 | `{ "slot": "9", "refresh": true }` | Bypasses the cache and asks `agy` again. |
 
@@ -202,7 +202,7 @@ subagent delegation (`modelDiscovery: true`) — the seam offers no provider-lev
 antigravity tool
   └─ ctx.subagents.startActivation({ provider: "agy-<slot>", agentOptions: { model, reasoningEffort } })
        └─ provider (capabilities.agentOptions = true)
-            └─ spawn: <command> --print <prompt> --output-format stream-json --model … --effort … --mode …
+            └─ spawn: <command> --print=<prompt> --output-format stream-json --model … --effort … --mode …
                  └─ agy runs its own agent loop, tools, MCP servers and skills
 ```
 

@@ -168,7 +168,7 @@ DSH 的子代理 provider 只有四个能力开关（`agentOptions` / `agentPres
 
 | 调用 | 返回 |
 |---|---|
-| `{}` | 每个已配置槽位一行：默认 `model`/`effort`，以及是否已有缓存。 |
+| `{}` | 配了多个槽位时：每个槽位一行（实际生效的 `model`/`effort`/`mode` 默认值 + 是否已有缓存）。零个或一个槽位时没有可汇总的内容，直接查那个账号。 |
 | `{ "slot": "9" }` | 在该槽位环境里跑 `agy models`（缓存 10 分钟），把结果折叠成「基础模型 → 可选 effort」。 |
 | `{ "slot": "9", "refresh": true }` | 绕过缓存重新查询。 |
 
@@ -189,7 +189,7 @@ DSH 的子代理 provider 只有四个能力开关（`agentOptions` / `agentPres
 antigravity 工具
   └─ ctx.subagents.startActivation({ provider: "agy-<slot>", agentOptions: { model, reasoningEffort } })
        └─ provider（capabilities.agentOptions = true）
-            └─ spawn: <command> --print <prompt> --output-format stream-json --model … --effort … --mode …
+            └─ spawn: <command> --print=<prompt> --output-format stream-json --model … --effort … --mode …
                  └─ agy 跑自己的 agent loop、工具、MCP 与 skills
 ```
 

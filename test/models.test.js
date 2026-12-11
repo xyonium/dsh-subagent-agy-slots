@@ -75,15 +75,16 @@ test('formatCatalog explains an empty listing instead of rendering nothing', () 
 })
 
 /** Spawn stand-in that replays one listing and counts invocations. */
-function fakeRunner(listing, stderr = '') {
+function fakeRunner(listing, stderr = '', options = {}) {
   const calls = []
   const spawn = spec => {
     calls.push(spec)
     const handlers = { out: [], err: [] }
+    const outcome = { exitCode: options.exitCode ?? 0, signal: null }
     const child = {
       stdout: { on: (event, handler) => { if (event === 'data') handlers.out.push(handler) } },
       stderr: { on: (event, handler) => { if (event === 'data') handlers.err.push(handler) } },
-      done: Promise.resolve({ exitCode: 0, signal: null }),
+      done: Promise.resolve(outcome),
       terminate() {},
     }
     // Deliver before the resolved `done` continuation runs.
@@ -191,4 +192,82 @@ test('configured model lists are advisory config, deduplicated and non-blocking'
   assert.equal(config.slots['9'].model, 'gemini-4-hydrogen')
   // A slot writing `false` still resolves to an empty list, not a crash.
   assert.deepEqual(resolveConfig({ slots: { 2: { models: false } } }).slots['2'].models, [])
+})
+
+test('one caller aborting does not poison the listing for another caller', async () => {
+  const runner = fakeRunner(LISTING)
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 1000,
+    timeoutMs: 5000,
+    ttlMs: 10_000,
+  })
+  const leaving = new AbortController()
+  const waiting = new AbortController()
+  const first = catalog.read({ key: '9', env: {}, signal: leaving.signal })
+  const second = catalog.read({ key: '9', env: {}, signal: waiting.signal })
+  leaving.abort()
+  await assert.rejects(first, /abort/i)
+  const result = await second
+  assert.equal(result.entries.length, 8)
+  assert.equal(runner.calls.length, 1)
+  // The probe was never cancelled, so its result is cached for the next caller.
+  const third = await catalog.read({ key: '9', env: {} })
+  assert.equal(third.cached, true)
+  assert.equal(runner.calls.length, 1)
+})
+
+test('a failed listing (exit 75) is not cached as an empty catalog', async () => {
+  const runner = fakeRunner('', '', { exitCode: 75 })
+  let clock = 0
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy-acc',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 1000,
+    timeoutMs: 5000,
+    ttlMs: 10_000,
+    now: () => clock,
+  })
+  const first = await catalog.read({ key: '9', env: {} })
+  assert.equal(first.entries.length, 0)
+  assert.equal(first.exitCode, 75)
+  clock += 1000
+  await catalog.read({ key: '9', env: {} })
+  assert.equal(runner.calls.length, 2)
+})
+
+test('peek hides an expired entry and clear() drops in-flight results', async () => {
+  const runner = fakeRunner(LISTING)
+  let clock = 0
+  const catalog = createCatalog({
+    spawn: runner.spawn,
+    command: 'agy',
+    args: ['models'],
+    cwd: '/tmp',
+    graceMs: 1000,
+    timeoutMs: 5000,
+    ttlMs: 5000,
+    now: () => clock,
+  })
+  await catalog.read({ key: '9', env: {} })
+  assert.equal(catalog.peek('9').entries.length, 8)
+  clock += 6000
+  assert.equal(catalog.peek('9'), undefined)
+
+  const inflight = catalog.read({ key: '2', env: {}, refresh: true })
+  catalog.clear()
+  await inflight
+  assert.equal(catalog.peek('2'), undefined)
+})
+
+test('a busy slot is reported as contention, not as a missing login', () => {
+  const text = formatCatalog('9', [], { command: 'agy-acc', exitCode: 75 })
+  assert.match(text, /busy with another agy process/)
+  assert.match(text, /AGY_SLOT_LOCK_PER_SLOT/)
+  assert.equal(text.includes('logged in'), false)
 })

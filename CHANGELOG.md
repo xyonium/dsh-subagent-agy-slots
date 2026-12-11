@@ -18,11 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   folds them into one row per base model with its available efforts, and keeps
   non-effort family variants (`Orchestrator (Neon)`) as their own rows.
 - `slots.<id>.models` and a plugin-wide `models` list: optional, advisory model
-  ids that are advertised in the tool description. Never an allow-list.
+  ids advertised in the `model` parameter description (first 12 per slot) and
+  used as a fallback when a live probe fails. Never an allow-list.
 - Per-slot results are cached for `modelsTtlMs` (10 min) and concurrent probes
   for one slot share a single process.
-- The `antigravity` description now names each slot's configured default
-  (`model`/`effort`/`mode`) and points at the discovery tool.
+- The `antigravity` description now names each slot's effective default
+  (`model`/`effort`/`mode`, slot value then plugin-wide) and points at the
+  discovery tool only when that tool registered successfully.
 
 ### Changed
 

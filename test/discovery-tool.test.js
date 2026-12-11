@@ -91,6 +91,17 @@ test('discovery is registered next to the delegation tool', () => {
   assert.deepEqual([...ctx.registered.keys()].sort(), ['antigravity', 'list_antigravity_models'])
 })
 
+test('a failing discovery registration never takes the delegation tool down', () => {
+  const ctx = makeCtx()
+  const register = ctx.tools.register
+  ctx.tools.register = tool => {
+    if (tool.name === 'list_antigravity_models') throw new Error('name already in use')
+    return register(tool)
+  }
+  apply(ctx, { command: launcher, slots: { 2: {} } })
+  assert.deepEqual([...ctx.registered.keys()], ['antigravity'])
+})
+
 test('no argument summarizes slots without probing any account', async () => {
   const ctx = makeCtx()
   apply(ctx, { command: launcher, defaultSlot: '9', slots: { 2: { model: 'gemini-4-hydrogen', effort: 'medium' }, 9: {} } })
@@ -120,6 +131,47 @@ test('a single implicit account is queried directly and leaves AGY_SLOT unset', 
   const text = await ctx.tools.get('list_antigravity_models').execute({}, exec)
   assert.match(text, /^slot default — 3 models/)
   assert.equal(ctx.spawns[0].env.AGY_SLOT, undefined)
+})
+
+test('a dead launcher still reports the configured model ids', async () => {
+  const ctx = makeCtx()
+  apply(ctx, {
+    command: launcher,
+    slots: { 9: { models: ['gemini-4-hydrogen', 'claude-opus-5-5'] } },
+  })
+  ctx.subprocess.spawn = () => {
+    throw new Error('spawn EACCES')
+  }
+  const text = await ctx.tools.get('list_antigravity_models').execute({ slot: '9' }, exec)
+  assert.match(text, /live query failed/)
+  assert.match(text, /configured model ids: gemini-4-hydrogen, claude-opus-5-5/)
+})
+
+test('an empty listing appends the configured model ids', async () => {
+  const ctx = makeCtx('')
+  apply(ctx, { command: launcher, slots: { 9: { models: ['gemini-4-hydrogen'] } } })
+  const text = await ctx.tools.get('list_antigravity_models').execute({ slot: '9' }, exec)
+  assert.match(text, /no models returned/)
+  assert.match(text, /Configured model ids: gemini-4-hydrogen/)
+})
+
+test('an aborted call fails as cancelled instead of returning configured models', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, slots: { 9: { models: ['gemini-4-hydrogen'] } } })
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(
+    ctx.tools.get('list_antigravity_models').execute({ slot: '9' }, { agent: {}, signal: controller.signal }),
+    /abort/i,
+  )
+})
+
+test('empty slot, and refresh without a slot, are rejected', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, slots: { 2: {}, 9: {} } })
+  const tool = ctx.tools.get('list_antigravity_models')
+  await assert.rejects(tool.execute({ slot: '   ' }, exec), /"slot" must not be empty/)
+  await assert.rejects(tool.execute({ refresh: true }, exec), /"refresh" requires a "slot"/)
 })
 
 test('unknown slot, bad refresh type, and unresolvable launcher fail loudly', async () => {
