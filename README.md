@@ -145,7 +145,10 @@ completion notice, exactly like `subagent_codex` / `subagent_claude_code`.
 |---|---|---|
 | `command` | — | Executable that starts `agy`. Use `agy-acc` to get slots, per-account egress and MCP sync; use `agy` for a single account. |
 | `defaultSlot` | first slot | Slot used when a call omits `slot`. |
-| `slots` | `{}` | `{ "<slot>": { model?, effort?, mode?, env? } }`. Each key registers one provider. Empty means single account: one implicit `agy-default` provider and no `AGY_SLOT` injected. |
+| `slots` | `{}` | `{ "<slot>": { model?, effort?, mode?, models?, env? } }`. Each key registers one provider. Empty means single account: one implicit `agy-default` provider and no `AGY_SLOT` injected. |
+| `slots.<id>.models` / `models` | `[]` | Optional model ids to advertise for a slot (per-slot wins over plugin-wide). Advisory only: it feeds the tool description and is never an allow-list. |
+| `modelsTimeoutMs` | `60000` | Deadline for one `agy models` discovery probe. |
+| `modelsTtlMs` | `600000` | How long a discovered model list stays cached (10 min). |
 | `model` / `effort` / `mode` | — | Plugin-wide fallbacks, used when neither the call nor the slot sets them. |
 | `skipPermissions` | `true` | Adds `--dangerously-skip-permissions` — except in `plan` mode, which never gets it. |
 | `timeoutMs` | `1800000` | Hard limit for one delegation (30 min). Raise it for build+test tasks. |
@@ -163,10 +166,35 @@ completion notice, exactly like `subagent_codex` / `subagent_claude_code`.
 | `description` | ✅ | 3–5 words, shown on the subagent card. |
 | `prompt` | ✅ | The child cannot see the parent conversation — put everything in here. |
 | `slot` | — | Must be a configured slot. Omit it entirely when the profile configures no slots. |
-| `model` | — | Passed as `--model` (e.g. `gemini-4-hydrogen`; Pro/Ultra accounts also see `claude-opus-5-5`, `neon`, `carbon`). |
+| `model` | — | Passed as `--model` (e.g. `gemini-4-hydrogen`; Pro/Ultra accounts also see `claude-opus-5-5`, `neon`, `carbon`). Call `list_antigravity_models` to see the exact ids one slot can run. |
 | `effort` | — | `low` / `medium` / `high` / `xhigh` / `max`, passed as `--effort`. |
 | `mode` | — | `accept-edits` / `auto` / `plan`. `plan` is read-only. |
 | `cwd` | — | Child working directory; relative paths resolve against the parent's. |
+
+## Model discovery
+
+A DeepSeek Harness subagent provider advertises only four capability flags — the seam has no
+model catalog — so a calling model cannot know which model ids an account can actually run.
+The bundle therefore registers a second tool, `list_antigravity_models`:
+
+| Call | Result |
+|---|---|
+| `{}` | One line per configured slot: its default `model`/`effort` and whether a listing is already cached. |
+| `{ "slot": "9" }` | Runs `agy models` inside that slot (cached 10 min) and folds the result into base model → available efforts. |
+| `{ "slot": "9", "refresh": true }` | Bypasses the cache and asks `agy` again. |
+
+`agy models` lists concrete ids such as `gemini-4-hydrogen-xhigh`; the tool folds those back
+into `gemini-4-hydrogen — effort: low | medium | high | xhigh`, because a delegation takes a
+base id plus `effort`. Family variants that are not efforts (`Orchestrator (Neon)`) keep
+their own row. Both spellings work when delegating:
+
+```jsonc
+{ "model": "gemini-4-hydrogen", "effort": "xhigh" }
+{ "model": "gemini-4-hydrogen-xhigh" }
+```
+
+This mirrors the stock `list_subagent_models` tool that DeepSeek Harness registers for its own
+subagent delegation (`modelDiscovery: true`) — the seam offers no provider-level model list.
 
 ## How it works
 

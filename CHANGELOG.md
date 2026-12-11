@@ -4,6 +4,31 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.2.0] - 2026-12-11
+
+### Added
+
+- `list_antigravity_models` discovery tool. The subagent seam carries no model
+  catalog (`capabilities` has four booleans and nothing else), so the calling
+  model could not learn which model ids an account really runs. The tool mirrors
+  the stock `list_subagent_models` shape: no argument summarizes the configured
+  slots, `slot` runs `agy models` in that slot's environment, `refresh: true`
+  bypasses the cache.
+- `agy models` reports effort-suffixed ids (`gemini-4-hydrogen-xhigh`); the tool
+  folds them into one row per base model with its available efforts, and keeps
+  non-effort family variants (`Orchestrator (Neon)`) as their own rows.
+- `slots.<id>.models` and a plugin-wide `models` list: optional, advisory model
+  ids that are advertised in the tool description. Never an allow-list.
+- Per-slot results are cached for `modelsTtlMs` (10 min) and concurrent probes
+  for one slot share a single process.
+- The `antigravity` description now names each slot's configured default
+  (`model`/`effort`/`mode`) and points at the discovery tool.
+
+### Changed
+
+- `modelsTimeoutMs` (60 s) bounds one `agy models` probe; a probe that times out
+  terminates the child instead of hanging the tool.
+
 ## [0.1.9] - 2026-12-08
 
 ### Fixed

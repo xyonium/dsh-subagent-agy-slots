@@ -134,7 +134,10 @@ dsh plugin --profile web add dsh-subagent-agy-slots
 |---|---|---|
 | `command` | — | 启动 `agy` 的可执行文件。要槽位/每账号出口/MCP 同步就用 `agy-acc`；单账号用 `agy`。 |
 | `defaultSlot` | 第一个槽位 | 调用没给 `slot` 时用它。 |
-| `slots` | `{}` | `{ "<槽位>": { model?, effort?, mode?, env? } }`，每个 key 注册一个 provider。留空 = 单账号：一个隐式 `agy-default`，不注入 `AGY_SLOT`。 |
+| `slots` | `{}` | `{ "<槽位>": { model?, effort?, mode?, models?, env? } }`，每个 key 注册一个 provider。留空 = 单账号：一个隐式 `agy-default`，不注入 `AGY_SLOT`。 |
+| `slots.<槽位>.models` / `models` | `[]` | 可选：该槽位有哪些模型 id。只用于展示（写进工具描述），不是白名单；槽位内的值优先。 |
+| `modelsTimeoutMs` | `60000` | 单次 `agy models` 探测的超时。 |
+| `modelsTtlMs` | `600000` | 探测结果的缓存时间（10 分钟）。 |
 | `model` / `effort` / `mode` | — | 插件级兜底，调用和槽位都没给时生效。 |
 | `skipPermissions` | `true` | 加 `--dangerously-skip-permissions`；`plan` 模式除外。 |
 | `timeoutMs` | `1800000` | 单次委派的硬上限（30 分钟）。跑构建/测试的长任务可以调大。 |
@@ -152,10 +155,33 @@ gacc 的 relay 在跑时还会绑定该账号的出口端口。
 | `description` | ✅ | 3–5 个词，显示在子代理卡片上。 |
 | `prompt` | ✅ | 子代理看不到父对话，把所有信息写进去。 |
 | `slot` | — | 必须是已配置的槽位；没有配置槽位时直接省略。 |
-| `model` | — | 作为 `--model` 传给 agy（如 `gemini-4-hydrogen`；Pro/Ultra 账号还有 `claude-opus-5-5`、`neon`、`carbon`）。 |
+| `model` | — | 作为 `--model` 传给 agy（如 `gemini-4-hydrogen`；Pro/Ultra 账号还有 `claude-opus-5-5`、`neon`、`carbon`）。想知道某个槽位到底能跑哪些 id，调 `list_antigravity_models`。 |
 | `effort` | — | `low` / `medium` / `high` / `xhigh` / `max`，作为 `--effort`。 |
 | `mode` | — | `accept-edits` / `auto` / `plan`。`plan` 只读。 |
 | `cwd` | — | 子进程工作目录，相对路径基于父目录。 |
+
+## 模型发现
+
+DSH 的子代理 provider 只有四个能力开关（`agentOptions` / `agentPreset` / `outputSchema` /
+`depthLimit`），**seam 上没有模型清单**，所以调用方无从知道某个账号实际能跑什么。
+本插件因此额外注册一个工具 `list_antigravity_models`：
+
+| 调用 | 返回 |
+|---|---|
+| `{}` | 每个已配置槽位一行：默认 `model`/`effort`，以及是否已有缓存。 |
+| `{ "slot": "9" }` | 在该槽位环境里跑 `agy models`（缓存 10 分钟），把结果折叠成「基础模型 → 可选 effort」。 |
+| `{ "slot": "9", "refresh": true }` | 绕过缓存重新查询。 |
+
+`agy models` 列的是带 effort 后缀的具体 id（如 `gemini-4-hydrogen-xhigh`），工具会折回
+`gemini-4-hydrogen — effort: low | medium | high | xhigh`，因为委派时用的是「基础 id + effort」。
+不是 effort 的家族变体（`Orchestrator (Neon)`）单独成行。两种写法都能直接委派：
+
+```jsonc
+{ "model": "gemini-4-hydrogen", "effort": "xhigh" }
+{ "model": "gemini-4-hydrogen-xhigh" }
+```
+
+这和 DSH 给自带子代理工具注册的 `list_subagent_models`（`modelDiscovery: true`）是同一套做法。
 
 ## 工作原理
 
