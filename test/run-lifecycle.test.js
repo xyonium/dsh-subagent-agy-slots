@@ -5,7 +5,7 @@ import test from 'node:test'
 import { startAntigravityRun } from '../lib/run.js'
 
 /** Wire a controllable child handle into one run. */
-function harness({ timeoutMs = 1000, controller = new AbortController() } = {}) {
+function harness({ timeoutMs = 1000, controller = new AbortController(), slotLabel = '7' } = {}) {
   const stdout = new EventEmitter()
   const stderr = new EventEmitter()
   let settleDone
@@ -28,7 +28,7 @@ function harness({ timeoutMs = 1000, controller = new AbortController() } = {}) 
       env: {},
       graceMs: 20,
       timeoutMs,
-      slotLabel: '7',
+      ...(slotLabel == null ? {} : { slotLabel }),
       spawn: () => handle,
     },
   )
@@ -106,4 +106,16 @@ test('a terminal ERROR frame surfaces the CLI sentence and the slot', async () =
   assert.match(result.diagnostic, /detail: invalid model selection/)
   assert.match(result.diagnostic, /retry on one that lists it/)
   assert.equal(result.diagnostic.includes('\n'), false)
+})
+
+test('single-account failures do not invent a slot label', async () => {
+  const h = harness({ slotLabel: null })
+  h.stdout.emit('data', Buffer.from(`${JSON.stringify({
+    event: 'result',
+    result: { status: 'ERROR', response: '', error: 'invalid model selection: nope' },
+  })}\n`))
+  h.finish(1)
+  const result = await h.run.result
+  assert.match(result.diagnostic, /category: model-selection/)
+  assert.equal(result.diagnostic.includes('slot:'), false)
 })

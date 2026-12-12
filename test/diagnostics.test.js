@@ -47,12 +47,17 @@ test('a model-selection error is classified and its text is kept', () => {
 
 test('failureDetail redacts credentials and paths and keeps code points intact', () => {
   const raw = '\u001b[31mBearer ya29.abc123DEF\u001b[0m fetch http://user:pw@proxy.example/x '
+    + '{"api_key":"my_super_secret_123"} {"access_token": "tok_secret_value_999"} '
+    + 'Header Authorization: Basic dXNlcjpzZWNyZXRwYXNz failed '
     + 'key=AIzaSyDUMMYVALUE failed at /home/eli/.config/antigravity/plugin-secrets.json '
     + 'ctrl\u0007char ' + 'a'.repeat(319) + '🚀'
   const detail = failureDetail(raw)
   assert.equal(detail.includes('ya29'), false)
   assert.equal(detail.includes('user:pw'), false)
   assert.equal(detail.includes('AIzaSyDUMMYVALUE'), false)
+  assert.equal(detail.includes('my_super_secret_123'), false)
+  assert.equal(detail.includes('tok_secret_value_999'), false)
+  assert.equal(detail.includes('dXNlcjpzZWNyZXRwYXNz'), false)
   assert.equal(detail.includes('/home/eli'), false)
   assert.equal(detail.includes('\u0007'), false)
   assert.equal(detail.includes('\u001b'), false)
