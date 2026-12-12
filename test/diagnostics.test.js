@@ -44,3 +44,18 @@ test('a model-selection error is classified and its text is kept', () => {
   assert.ok(detail.length <= 321, `detail grew to ${detail.length}`)
   assert.equal(failureDetail(undefined), '')
 })
+
+test('failureDetail redacts credentials and paths and keeps code points intact', () => {
+  const raw = '\u001b[31mBearer ya29.abc123DEF\u001b[0m fetch http://user:pw@proxy.example/x '
+    + 'key=AIzaSyDUMMYVALUE failed at /home/eli/.config/antigravity/plugin-secrets.json '
+    + 'ctrl\u0007char ' + 'a'.repeat(319) + '🚀'
+  const detail = failureDetail(raw)
+  assert.equal(detail.includes('ya29'), false)
+  assert.equal(detail.includes('user:pw'), false)
+  assert.equal(detail.includes('AIzaSyDUMMYVALUE'), false)
+  assert.equal(detail.includes('/home/eli'), false)
+  assert.equal(detail.includes('\u0007'), false)
+  assert.equal(detail.includes('\u001b'), false)
+  assert.ok(detail.length <= 321, `detail grew to ${detail.length}`)
+  assert.ok(detail.isWellFormed(), 'truncation must not split a surrogate pair')
+})

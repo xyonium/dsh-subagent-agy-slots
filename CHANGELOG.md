@@ -12,14 +12,20 @@ Follow-up to a real misfire: a session asked slot 7 for `gemini-4-neon` (slot 7 
 ### Added
 
 - Failure diagnostics now carry the CLI's own error sentence (bounded to 320 characters,
-  whitespace collapsed). A model-selection rejection reads `invalid model selection … model
-  gemini-4-neon is not recognized … Available models: …` instead of a bare `product-error`.
+  whitespace collapsed, credential/path redacted, control and ANSI sequences stripped, truncated
+  by code point). A model-selection rejection reads `category: model-selection; slot: 7; detail:
+  invalid model selection … Available models: …` instead of a bare `product-error`.
 - `classifyTerminalError()` gives model-selection failures their own category and hint
   ("call list_antigravity_models with the slot and retry on a slot that lists it").
 - With a slot's listing cached, `antigravity` refuses a `model` that slot does not offer and names
-  a configured slot that does, so the retry target is explicit. The check uses live discovery
-  only; the advisory `models` config can never reject a call.
+  a configured slot that does, so the retry target is explicit. Matching is by base id, so `X`
+  and `X-high` cover one another while `gemini-4` and `gemini-pro-orchestrator` do not match
+  `gemini-4-hydrogen` / `orchestrator-neon`. Unqueried sibling slots are reported as "not checked
+  yet", never as "does not have it". The check uses live discovery only; the advisory `models`
+  config can never reject a call.
 - The delegation description states that model ids are account-specific.
+- Background failures name the slot, and every diagnostic hint is composed inside the same
+  4096-byte bound (previously the hint was appended after truncation).
 
 ## [0.2.2] - 2026-12-11
 

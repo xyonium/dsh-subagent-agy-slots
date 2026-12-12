@@ -33,11 +33,13 @@ function makeCtx(listing = LISTING) {
   const providers = new Map()
   const tools = new Map()
   const spawns = []
+  const activations = []
   const ctx = {
     providers,
     tools,
     registered: tools,
     spawns,
+    activations,
     subagents: {
       registerProvider(provider) {
         providers.set(provider.name, provider)
@@ -45,8 +47,9 @@ function makeCtx(listing = LISTING) {
       getProvider(name) {
         return providers.get(name)
       },
-      async startActivation() {
-        return { name: 'agent-1' }
+      async startActivation(request) {
+        activations.push(request)
+        return { name: `agent-${activations.length}` }
       },
     },
     subprocess: {
@@ -300,28 +303,63 @@ test('a model the slot cannot offer fails fast and names the slot that can', asy
       { description: 'x', prompt: 'y', slot: '7', model: 'gemini-4-neon' },
       exec,
     ),
-    /slot "7" does not offer model "gemini-4-neon".*Slot "9" lists it/,
+    /slot "7" does not offer model "gemini-4-neon".*Slot "9" lists it — retry with that slot/,
   )
+  // The refusal happens before any child starts.
+  assert.equal(ctx.activations.length, 0)
 
-  // The slot that does offer it is accepted.
   await ctx.tools.get('antigravity').execute(
     { description: 'x', prompt: 'y', slot: '9', model: 'gemini-4-neon' },
     exec,
   )
-  assert.equal(ctx.providers.size, 2)
+  assert.equal(ctx.activations.length, 1)
+  assert.equal(ctx.activations[0].provider, 'agy-9')
 })
 
-test('a model no slot lists is refused with a refresh hint', async () => {
+test('an unqueried sibling is described as unchecked, not as missing the model', async () => {
   const ctx = makeCtx('gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n')
-  apply(ctx, { command: launcher, defaultSlot: '7', slots: { 7: {} } })
+  apply(ctx, { command: launcher, defaultSlot: '7', slots: { 7: {}, 9: {} } })
   await ctx.tools.get('list_antigravity_models').execute({ slot: '7' }, exec)
   await assert.rejects(
     ctx.tools.get('antigravity').execute(
       { description: 'x', prompt: 'y', model: 'gemini-4-neon' },
       exec,
     ),
-    /No configured slot lists it; call list_antigravity_models with `refresh: true`/,
+    /Slot "9" has not been queried yet — call list_antigravity_models with a slot to check it/,
   )
+  assert.equal(ctx.activations.length, 0)
+})
+
+test('a fully checked profile refuses with a slot-scoped refresh hint', async () => {
+  const ctx = makeCtx('gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n')
+  apply(ctx, { command: launcher, defaultSlot: '7', slots: { 7: {}, 9: {} } })
+  const models = ctx.tools.get('list_antigravity_models')
+  await models.execute({ slot: '7' }, exec)
+  await models.execute({ slot: '9' }, exec)
+  await assert.rejects(
+    ctx.tools.get('antigravity').execute({ description: 'x', prompt: 'y', model: 'gemini-4-neon' }, exec),
+    /No cached slot lists it — call list_antigravity_models with `slot: "7"` and `refresh: true`/,
+  )
+})
+
+test('single-account refusal never invents a slot name', async () => {
+  const ctx = makeCtx('gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n')
+  apply(ctx, { command: launcher })
+  await ctx.tools.get('list_antigravity_models').execute({}, exec)
+  await assert.rejects(
+    ctx.tools.get('antigravity').execute({ description: 'x', prompt: 'y', model: 'gemini-4-neon' }, exec),
+    /this account does not offer model "gemini-4-neon"/,
+  )
+})
+
+test('advisory models config never blocks a delegation', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, slots: { 7: { models: ['gemini-4-hydrogen'] } } })
+  await ctx.tools.get('antigravity').execute(
+    { description: 'x', prompt: 'y', model: 'gemini-4-neon' },
+    exec,
+  )
+  assert.equal(ctx.activations.length, 1)
 })
 
 test('without any known listing the delegation is still attempted', async () => {
@@ -331,5 +369,20 @@ test('without any known listing the delegation is still attempted', async () => 
     { description: 'x', prompt: 'y', model: 'gemini-4-neon' },
     exec,
   )
-  assert.equal(ctx.providers.size, 1)
+  assert.equal(ctx.activations.length, 1)
+})
+
+test('base and effort-suffixed ids cover one another in both directions', async () => {
+  const ctx = makeCtx('gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n')
+  apply(ctx, { command: launcher, defaultSlot: '7', slots: { 7: {} } })
+  await ctx.tools.get('list_antigravity_models').execute({ slot: '7' }, exec)
+  for (const model of ['gemini-4-hydrogen', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh']) {
+    await ctx.tools.get('antigravity').execute({ description: 'x', prompt: 'y', model }, exec)
+  }
+  assert.equal(ctx.activations.length, 3)
+  // A truncated base id must not match by prefix.
+  await assert.rejects(
+    ctx.tools.get('antigravity').execute({ description: 'x', prompt: 'y', model: 'gemini-4' }, exec),
+    /does not offer model "gemini-4"/,
+  )
 })

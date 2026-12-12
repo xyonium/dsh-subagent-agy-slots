@@ -28,6 +28,7 @@ function harness({ timeoutMs = 1000, controller = new AbortController() } = {}) 
       env: {},
       graceMs: 20,
       timeoutMs,
+      slotLabel: '7',
       spawn: () => handle,
     },
   )
@@ -85,4 +86,24 @@ test('a delegation past timeoutMs reports the timeout diagnostic', async () => {
   assert.equal(result.stopReason, 'error')
   assert.match(result.diagnostic, /timeout/)
   assert.match(result.diagnostic, /raise timeoutMs/)
+})
+
+test('a terminal ERROR frame surfaces the CLI sentence and the slot', async () => {
+  const h = harness()
+  h.stdout.emit('data', Buffer.from(`${JSON.stringify({
+    event: 'result',
+    result: {
+      status: 'ERROR',
+      response: '',
+      error: 'invalid model selection (--model "gemini-4-neon"): model gemini-4-neon is not recognized as a known model in settings\nAvailable models:\n  Gemini 4 Hydrogen (High)',
+    },
+  })}\n`))
+  h.finish(1)
+  const result = await h.run.result
+  assert.equal(result.stopReason, 'error')
+  assert.match(result.diagnostic, /category: model-selection/)
+  assert.match(result.diagnostic, /slot: 7/)
+  assert.match(result.diagnostic, /detail: invalid model selection/)
+  assert.match(result.diagnostic, /retry on one that lists it/)
+  assert.equal(result.diagnostic.includes('\n'), false)
 })
