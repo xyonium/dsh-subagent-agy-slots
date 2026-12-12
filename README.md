@@ -201,6 +201,17 @@ their own row. Both spellings work when delegating:
 This mirrors the stock `list_subagent_models` tool that DeepSeek Harness registers for its own
 subagent delegation (`modelDiscovery: true`) — the seam offers no provider-level model list.
 
+Once a slot's listing is in the cache, `antigravity` refuses a `model` that slot does not offer and
+names a slot that does:
+
+```
+antigravity: slot "7" does not offer model "gemini-4-neon" (it lists: gemini-4-hydrogen-low, …).
+Slot "9" lists it — retry with that slot.
+```
+
+A CLI-side rejection is also reported with the CLI's own sentence (`invalid model selection …
+Available models: …`) instead of a bare category, so a failed delegation says what to fix.
+
 ## How it works
 
 ```

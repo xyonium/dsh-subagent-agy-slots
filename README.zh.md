@@ -187,6 +187,16 @@ DSH 的子代理 provider 只有四个能力开关（`agentOptions` / `agentPres
 
 这和 DSH 给自带子代理工具注册的 `list_subagent_models`（`modelDiscovery: true`）是同一套做法。
 
+某个槽位的列表进缓存后，`antigravity` 会直接拒绝该槽位没有的 `model`，并点名哪个槽位有：
+
+```
+antigravity: slot "7" does not offer model "gemini-4-neon" (it lists: gemini-4-hydrogen-low, …).
+Slot "9" lists it — retry with that slot.
+```
+
+CLI 自己拒绝时也会把它的原话带出来（`invalid model selection … Available models: …`），
+而不是只给一个分类，失败信息能直接指向要改什么。
+
 ## 工作原理
 
 ```

@@ -55,7 +55,8 @@ function makeCtx(listing = LISTING) {
         const stdout = new EventEmitter()
         const stderr = new EventEmitter()
         queueMicrotask(() => {
-          stdout.emit('data', Buffer.from(listing))
+          const text = typeof listing === 'function' ? listing(spec) : listing
+          stdout.emit('data', Buffer.from(text))
           stderr.emit('data', Buffer.from('Fetching available models...\n'))
         })
         return {
@@ -283,4 +284,52 @@ test('modelsTtlMs: 0 is described and reported as disabled caching', async () =>
   const text = await tool.execute({}, exec)
   assert.match(text, /slot 2: default none; caching disabled/)
   assert.equal(text.includes('refresh: true'), false)
+})
+
+test('a model the slot cannot offer fails fast and names the slot that can', async () => {
+  const hydrogen = 'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n'
+  const neon = 'gemini-4-neon-high\tGemini 4 Neon (High)\n'
+  const ctx = makeCtx(spec => (spec.env.AGY_SLOT === '9' ? neon : hydrogen))
+  apply(ctx, { command: launcher, defaultSlot: '7', slots: { 7: {}, 9: {} } })
+  const models = ctx.tools.get('list_antigravity_models')
+  await models.execute({ slot: '7' }, exec)
+  await models.execute({ slot: '9' }, exec)
+
+  await assert.rejects(
+    ctx.tools.get('antigravity').execute(
+      { description: 'x', prompt: 'y', slot: '7', model: 'gemini-4-neon' },
+      exec,
+    ),
+    /slot "7" does not offer model "gemini-4-neon".*Slot "9" lists it/,
+  )
+
+  // The slot that does offer it is accepted.
+  await ctx.tools.get('antigravity').execute(
+    { description: 'x', prompt: 'y', slot: '9', model: 'gemini-4-neon' },
+    exec,
+  )
+  assert.equal(ctx.providers.size, 2)
+})
+
+test('a model no slot lists is refused with a refresh hint', async () => {
+  const ctx = makeCtx('gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n')
+  apply(ctx, { command: launcher, defaultSlot: '7', slots: { 7: {} } })
+  await ctx.tools.get('list_antigravity_models').execute({ slot: '7' }, exec)
+  await assert.rejects(
+    ctx.tools.get('antigravity').execute(
+      { description: 'x', prompt: 'y', model: 'gemini-4-neon' },
+      exec,
+    ),
+    /No configured slot lists it; call list_antigravity_models with `refresh: true`/,
+  )
+})
+
+test('without any known listing the delegation is still attempted', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, slots: { 7: {} } })
+  await ctx.tools.get('antigravity').execute(
+    { description: 'x', prompt: 'y', model: 'gemini-4-neon' },
+    exec,
+  )
+  assert.equal(ctx.providers.size, 1)
 })

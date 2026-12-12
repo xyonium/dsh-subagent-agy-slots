@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.2.3] - 2026-12-12
+
+Follow-up to a real misfire: a session asked slot 7 for `gemini-4-neon` (slot 7 only has
+`gemini-4-hydrogen`), the run failed with a bare `product-error`, and the model did not retry.
+
+### Added
+
+- Failure diagnostics now carry the CLI's own error sentence (bounded to 320 characters,
+  whitespace collapsed). A model-selection rejection reads `invalid model selection … model
+  gemini-4-neon is not recognized … Available models: …` instead of a bare `product-error`.
+- `classifyTerminalError()` gives model-selection failures their own category and hint
+  ("call list_antigravity_models with the slot and retry on a slot that lists it").
+- With a slot's listing cached, `antigravity` refuses a `model` that slot does not offer and names
+  a configured slot that does, so the retry target is explicit. The check uses live discovery
+  only; the advisory `models` config can never reject a call.
+- The delegation description states that model ids are account-specific.
+
 ## [0.2.2] - 2026-12-11
 
 Regression fixes found by the verification pass on 0.2.1.

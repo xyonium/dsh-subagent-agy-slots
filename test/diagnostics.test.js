@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { classifyExit, classifyStderr, diagnosticText, exitCodeOf } from '../lib/run.js'
+import { classifyExit, classifyStderr, classifyTerminalError, diagnosticText, exitCodeOf, failureDetail } from '../lib/run.js'
 
 test('exit 75 is reported as a busy slot, not a generic process exit', () => {
   assert.equal(classifyExit(75, 'anything'), 'slot-busy')
@@ -32,4 +32,15 @@ test('exitCodeOf reads the seam field exitCode (and tolerates code)', () => {
 test('launcher busy text is classified even without an exit code', () => {
   assert.equal(classifyStderr('SLOT_BUSY: slot 2 is full'), 'slot-busy')
   assert.equal(classifyStderr('✘ 槽位 2 忙（8 并发已满）'), 'slot-busy')
+})
+
+test('a model-selection error is classified and its text is kept', () => {
+  const error = 'invalid model selection (--model "gemini-4-neon"): model gemini-4-neon is not recognized as a known model in settings\nAvailable models:\n  Gemini 4 Hydrogen (High)'
+  assert.equal(classifyTerminalError(error), 'model-selection')
+  assert.equal(classifyTerminalError('boom'), '')
+  const detail = failureDetail(error)
+  assert.match(detail, /^invalid model selection/)
+  assert.equal(detail.includes('\n'), false)
+  assert.ok(detail.length <= 321, `detail grew to ${detail.length}`)
+  assert.equal(failureDetail(undefined), '')
 })
