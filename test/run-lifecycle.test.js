@@ -5,7 +5,7 @@ import test from 'node:test'
 import { startAntigravityRun } from '../lib/run.js'
 
 /** Wire a controllable child handle into one run. */
-function harness({ timeoutMs = 1000, controller = new AbortController(), slotLabel = '7' } = {}) {
+function harness({ timeoutMs = 1000, controller = new AbortController(), slotLabel = '7', mode = undefined } = {}) {
   const stdout = new EventEmitter()
   const stderr = new EventEmitter()
   let settleDone
@@ -29,6 +29,7 @@ function harness({ timeoutMs = 1000, controller = new AbortController(), slotLab
       graceMs: 20,
       timeoutMs,
       ...(slotLabel == null ? {} : { slotLabel }),
+      ...(mode === undefined ? {} : { mode }),
       spawn: () => handle,
     },
   )
@@ -118,4 +119,35 @@ test('single-account failures do not invent a slot label', async () => {
   const result = await h.run.result
   assert.match(result.diagnostic, /category: model-selection/)
   assert.equal(result.diagnostic.includes('slot:'), false)
+})
+
+test('agy finished_reason interrupted maps to aborted, print_timeout to timeout', async () => {
+  const interrupted = harness()
+  interrupted.stdout.emit('data', Buffer.from(`${JSON.stringify({
+    event: 'result',
+    result: { status: 'SUCCESS', response: '', finished_reason: 'interrupted' },
+  })}\n`))
+  interrupted.finish(0)
+  assert.equal((await interrupted.run.result).stopReason, 'aborted')
+
+  const timedOut = harness()
+  timedOut.stdout.emit('data', Buffer.from(`${JSON.stringify({
+    event: 'result',
+    result: { status: 'SUCCESS', response: '', finished_reason: 'print_timeout' },
+  })}\n`))
+  timedOut.finish(0)
+  const result = await timedOut.run.result
+  assert.equal(result.stopReason, 'error')
+  assert.match(result.diagnostic, /category: timeout/)
+})
+
+test('denied actions in plan mode do not fail a successful read-only run', async () => {
+  const h = harness({ mode: 'plan' })
+  h.stdout.emit('data', Buffer.from(`${JSON.stringify({
+    event: 'result',
+    result: { status: 'SUCCESS', response: 'read only answer', denied_actions: [{ tool: 'write' }] },
+  })}\n`))
+  h.finish(0)
+  const result = await h.run.result
+  assert.equal(result.stopReason, 'completed')
 })

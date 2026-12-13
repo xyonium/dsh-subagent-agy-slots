@@ -32,7 +32,23 @@ Pre-rollout hardening after a security/operations audit and a documentation audi
 
 ### Fixed
 
-- A slot default model's effort suffix no longer leaks onto a model chosen by the call.
+- `agy`'s real `finished_reason` values are honoured: `interrupted` stops as `aborted` and
+  `print_timeout` reports a timeout instead of a generic product error.
+- A terminal `result` frame larger than the old 1 MiB line cap is parsed (cap raised to 16 MiB, and
+  an oversized line is now dropped before parsing rather than after).
+- `denied_actions` only fails a completed run, and never in `plan` mode where refusals are expected.
+- `classifyStderr` ignores `Usage of agy:` help text and no longer treats a bare `429` inside a Go
+  log line as a quota error.
+- A slot default model's effort suffix no longer leaks onto a model chosen by the call, and a model
+  without effort variants refuses an explicit `effort` before spawn.
+- Provider registration and tool registration share one effect, so a failed mount cannot leave
+  providers behind; `slot: ""` is rejected consistently with the discovery tool.
+- `resolveConfig` ignores non-object `env`/`slots`, validates slot ids, accepts a numeric
+  `defaultSlot`, and clamps `disposeGraceMs` below the provider's 32-bit timer limit.
+- The discovery cache is invalidated by an authoritative empty/failed probe, and a truncated
+  listing is labelled instead of being presented as complete.
+- `cwd` confinement resolves against the session working directory (not the daemon's), uses
+  `path.relative` (so `/` is handled) and real paths when they exist.
 - An effort the cached listing does not advertise is refused before spawn, with the available list.
 - `agy models` runs in the system temp directory, and a table header (`ID\tNAME`) is not a model.
 

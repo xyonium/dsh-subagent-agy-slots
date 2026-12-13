@@ -35,6 +35,10 @@ function makeCtx(listing = LISTING) {
   const spawns = []
   const activations = []
   const ctx = {
+    get(name) {
+      if (name !== 'workingDirectory') return undefined
+      return { ensure: async () => '/tmp/ws-root' }
+    },
     providers,
     tools,
     registered: tools,
@@ -435,7 +439,7 @@ test('cwd is confined to the host workspace unless the operator opts out', async
   const tool = ctx.tools.get('antigravity')
   await assert.rejects(
     tool.execute({ description: 'x', prompt: 'y', cwd: '/etc' }, exec),
-    /outside the host workspace/,
+    /outside the session workspace/,
   )
   await tool.execute({ description: 'x', prompt: 'y', cwd: 'sub/dir' }, exec)
   assert.equal(ctx.activations.length, 1)
@@ -444,4 +448,12 @@ test('cwd is confined to the host workspace unless the operator opts out', async
 test('invalid slot ids are rejected at config time', () => {
   const ctx = makeCtx()
   assert.throws(() => apply(ctx, { command: launcher, slots: { '../evil': {} } }), /must match/)
+})
+
+test('cwd is checked against the session working directory when the service exists', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, slots: { 9: {} } })
+  const tool = ctx.tools.get('antigravity')
+  await tool.execute({ description: 'x', prompt: 'y', cwd: 'sub' }, exec)
+  assert.equal(ctx.activations.length, 1)
 })
