@@ -19,7 +19,8 @@ Pre-rollout hardening after a security/operations audit and a documentation audi
 - `list_antigravity_models` now redacts its stderr sample and probe errors with the same rules as the
   delegation diagnostics; launcher paths are reduced to a basename.
 - Redaction covers JSON-quoted and Go-map `Authorization`, `Basic` payloads, cookie headers, JWTs,
-  OAuth refresh tokens, `ghp_`/`xox`/`AKIA` shapes, token-only URLs, and Windows/`/root` paths.
+  OAuth refresh tokens, `ghp_`/`xox`/`AKIA` shapes, token-only URLs, Windows/`/root` paths, and
+  suffixed credential key names (`credentials`, `token_value`, `api_key_v2`).
 
 ### Diagnostics
 
