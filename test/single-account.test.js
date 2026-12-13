@@ -315,3 +315,12 @@ test('a plan-locked slot refuses a caller mode override', () => {
     ['--mode=plan'],
   )
 })
+
+test('single-dash Go flags cannot smuggle a plan escape through extraArgs', () => {
+  const config = resolveConfig({
+    command: 'agy',
+    skipPermissions: true,
+    extraArgs: ['-dangerously-skip-permissions', '--verbose'],
+  })
+  assert.throws(() => buildArgs(config, 'default', 'hi', { mode: 'plan' }), /extraArgs may not carry/)
+})

@@ -177,7 +177,8 @@ dsh plugin --profile web add dsh-subagent-agy-slots@0.2.3
 | `skipPermissions` | `true` | Adds `--dangerously-skip-permissions` — except in `plan` mode, which never gets it. |
 | `timeoutMs` | `1800000` | Hard limit for one delegation (30 min). Raise it for build+test tasks. |
 | `sandbox` | `false` | Passes `--sandbox` to `agy`. |
-| `allowExternalCwd` | `false` | The `cwd` argument must stay inside the host workspace; set this only to allow another tree. |
+| `allowExternalCwd` | `false` | The `cwd` argument must stay inside the session workspace; set this only to allow another tree. |
+| `allowSlashCommands` | `false` | By default `--disable-slash-commands` is passed, so a prompt beginning with `/` is text (this also stops `agy` skill expansion in print mode). |
 | `extraArgs` | `[]` | Appended to the `agy` argv. |
 | `env` / `slots.<id>.env` | `{}` | Extra environment for every child (per-slot merges over plugin-wide). Use it for `AGY_SLOT_LOCK_PER_SLOT`, `AGY_SLOT_LOCK_WAIT`, `AGY_NO_PROXY_EXTRA`. |
 | `disposeGraceMs` | `5000` | Grace period for the SIGTERM→SIGKILL ladder when a run is cancelled. |
@@ -292,7 +293,7 @@ Practical consequences:
 | `category: model-selection` | That account does not offer the model/effort. Call `list_antigravity_models` for the slot and retry with a listed id. |
 | `antigravity: slot "X" does not offer model "Y"` | Preflight refused before spawning. The message names the slot that does list it — retry with that `slot`. |
 | Launcher not found / `command` not executable | Install `agy` (`curl -fsSL https://antigravity.google/cli/install.sh | bash`), verify `agy --version`, then **reload the profile** — resolution happens at mount time. |
-| `category: permission` with `deniedActions` in `mode: plan` | Plan mode is read-only and never gets `--dangerously-skip-permissions`; use `mode: accept-edits` or `auto` when the child must change files. |
+| `category: permission` with `deniedActions` | Plan mode is read-only and never gets `--dangerously-skip-permissions`; use `mode: accept-edits` or `auto` when the child must change files. A completed plan run that merely refused a write is not an error. |
 | A run failed but the child printed nothing | The diagnostic now carries the CLI's own sentence (`detail: …`) and the slot; read it before retrying. |
 
 ## Company rollout checklist

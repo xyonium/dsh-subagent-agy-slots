@@ -4,13 +4,39 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.2.5] - 2026-12-13
+
+Fixes from the audit of the published 0.2.4 artifact.
+
+### Fixed
+
+- Discovery cache invalidation is actually implemented: an authoritative empty listing or a failed
+  probe now deletes the cached row, so a slot that logged out (or lost a model) is not served stale
+  for the rest of the TTL. (0.2.4 claimed this; the code path was missing.)
+- Redaction normalises JSON-escaped quotes before matching and handles quoted `Cookie`/`Set-Cookie`
+  keys, so `\"api_key\":\"…\"`, `\"Authorization\":\"…\"` and `{"Cookie": "…"}` no longer leak.
+- The plan-mode `extraArgs` guard also catches Go single-dash flags (`-mode`, `-settings`,
+  `-dangerously-skip-permissions`), and a plugin-wide `mode: plan` outranks a slot's own mode.
+- `cwd` confinement no longer rejects an in-workspace directory named `..dots`, and fails closed when
+  the session workspace cannot be resolved instead of silently checking the daemon directory.
+- `classifyStderr` no longer reports a CLI usage error as `permission` (the `Usage of agy:` block is
+  stripped before matching).
+- `slotDefaultsText` mirrors `buildArgs`' effort precedence, so the tool description cannot advertise
+  a plugin effort that a slot model overrides.
+
+### Docs
+
+- `allowSlashCommands` documented (default false also disables `agy` skill expansion in print mode),
+  the plan-mode troubleshooting row corrected, and the `MODEL_ID` pattern in the changelog aligned
+  with the code (custom `agy` model URLs are accepted; leading `-` still rejected).
+
 ## [0.2.4] - 2026-12-13
 
 Pre-rollout hardening after a security/operations audit and a documentation audit.
 
 ### Security
 
-- A model id is validated (`^[A-Za-z0-9][A-Za-z0-9._-]*$`) and passed as `--model=<id>`, so it can no
+- A model id is validated (`^[A-Za-z0-9][A-Za-z0-9._:/@-]*$`) and passed as `--model=<id>`, so it can no
   longer smuggle a wrapper control flag (`--shell`, `--slot-login`, `--`) into `agy-acc`'s argv.
 - `extraArgs` may not carry `--dangerously-skip-permissions`/`--mode` in plan mode, and a slot or
   plugin configured with `mode: plan` can no longer be overridden by a tool call.

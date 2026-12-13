@@ -83,3 +83,22 @@ test('a custom missing launcher stays specific', () => {
   assert.match(result.error, /configured command "my-agy" was not found/)
   assert.equal(result.error.includes('Install it with'), false)
 })
+
+test('escaped-JSON and quoted-cookie credentials are redacted too', () => {
+  const cases = [
+    '\\"api_key\\":\\"supersecret123\\"',
+    '\\"Authorization\\":\\"raw_secret_val\\"',
+    '{"Cookie": "session=abc123; sid=xyz987"}',
+  ]
+  for (const value of cases) {
+    const detail = failureDetail(value)
+    for (const secret of ['supersecret123', 'raw_secret_val', 'abc123', 'xyz987']) {
+      assert.equal(detail.includes(secret), false, `${value} leaked ${secret}: ${detail}`)
+    }
+  }
+})
+
+test('a usage error is not reported as a permission failure', () => {
+  const usage = 'flags provided but not defined: -bogus\nUsage of agy:\n  --dangerously-skip-permissions  Auto-approve all tool permission requests'
+  assert.equal(classifyStderr(usage), 'unknown')
+})

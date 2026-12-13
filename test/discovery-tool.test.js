@@ -457,3 +457,10 @@ test('cwd is checked against the session working directory when the service exis
   await tool.execute({ description: 'x', prompt: 'y', cwd: 'sub' }, exec)
   assert.equal(ctx.activations.length, 1)
 })
+
+test('a dot-prefixed sibling directory is not treated as an escape', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, slots: { 9: {} } })
+  await ctx.tools.get('antigravity').execute({ description: 'x', prompt: 'y', cwd: '..dots' }, exec)
+  assert.equal(ctx.activations.length, 1)
+})

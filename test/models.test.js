@@ -488,3 +488,42 @@ test('oversized stdout is truncated and never cached', async () => {
   assert.equal(result.entries.length, 0)
   assert.equal(catalog.peek('9'), undefined)
 })
+
+test('an authoritative empty or failed refresh drops the stale cache', async () => {
+  let exitCode = 0
+  let listing = 'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n'
+  const calls = []
+  const spawn = spec => {
+    calls.push(spec)
+    const handlers = { out: [], err: [] }
+    let finish
+    const done = new Promise(resolve => { finish = resolve })
+    const child = {
+      stdout: { on: (e, h) => { if (e === 'data') handlers.out.push(h) }, off() {} },
+      stderr: { on: (e, h) => { if (e === 'data') handlers.err.push(h) }, off() {} },
+      done,
+      terminate() { finish({ exitCode: null, signal: 'SIGTERM' }) },
+    }
+    setTimeout(() => {
+      for (const h of handlers.out) h(Buffer.from(listing))
+      finish({ exitCode, signal: null })
+    }, 0)
+    return child
+  }
+  const catalog = createCatalog({
+    spawn, command: 'agy', args: ['models'], cwd: '/tmp', graceMs: 100, timeoutMs: 5000, ttlMs: 60_000,
+  })
+  await catalog.read({ key: '9', env: {} })
+  assert.equal(catalog.peek('9').entries.length, 1)
+
+  // The account logs out: the refresh fails authoritatively.
+  listing = ''
+  exitCode = 1
+  const refreshed = await catalog.read({ key: '9', env: {}, refresh: true })
+  assert.equal(refreshed.entries.length, 0)
+  assert.equal(catalog.peek('9'), undefined)
+
+  // The next call probes again instead of resurrecting the old list.
+  await catalog.read({ key: '9', env: {} })
+  assert.equal(calls.length, 3)
+})

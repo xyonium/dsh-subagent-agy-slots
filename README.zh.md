@@ -168,7 +168,8 @@ dsh plugin --profile web add dsh-subagent-agy-slots@0.2.3
 | `skipPermissions` | `true` | 加 `--dangerously-skip-permissions`；`plan` 模式除外。 |
 | `timeoutMs` | `1800000` | 单次委派的硬上限（30 分钟）。跑构建/测试的长任务可以调大。 |
 | `sandbox` | `false` | 给 `agy` 传 `--sandbox`。 |
-| `allowExternalCwd` | `false` | `cwd` 必须落在宿主工作区内；只有确实要跨目录时才打开。 |
+| `allowExternalCwd` | `false` | `cwd` 必须落在会话工作区内；只有确实要跨目录时才打开。 |
+| `allowSlashCommands` | `false` | 默认传 `--disable-slash-commands`，以 `/` 开头的 prompt 会被当作普通文本（同时也会关掉 print 模式下的 agy skill 展开）。 |
 | `extraArgs` | `[]` | 追加到 `agy` 的 argv。 |
 | `env` / `slots.<id>.env` | `{}` | 给子进程的额外环境变量（槽位内的值覆盖插件级）。用来设 `AGY_SLOT_LOCK_PER_SLOT`、`AGY_SLOT_LOCK_WAIT`、`AGY_NO_PROXY_EXTRA`。 |
 | `disposeGraceMs` | `5000` | 取消运行时 SIGTERM→SIGKILL 的宽限期。 |
@@ -274,7 +275,7 @@ antigravity 工具
 | `category: model-selection` | 该账号没有这个模型或没有这个 effort。先 `list_antigravity_models` 查该槽位，再用列表里的组合重试。 |
 | `antigravity: slot "X" does not offer model "Y"` | 预检在启动前就拦下了；消息里点名了有该模型的槽位——换那个 `slot` 重试。 |
 | 找不到启动器 / `command` 不可执行 | 先装 `agy`（`curl -fsSL https://antigravity.google/cli/install.sh | bash`），`agy --version` 通过后**重新加载 profile**——解析发生在挂载时。 |
-| `mode: plan` 下报 `category: permission` / `deniedActions` | plan 是只读的，永远不会带 `--dangerously-skip-permissions`；需要改文件就用 `accept-edits` 或 `auto`。 |
+| `mode: plan` 下出现 `deniedActions` | plan 是只读的，永远不会带 `--dangerously-skip-permissions`；需要改文件就用 `accept-edits` 或 `auto`。 |
 | 子代理失败但没有任何输出 | 诊断现在会带 CLI 原话（`detail: …`）和槽位号，先读它再决定是否重试。 |
 | `agy-acc N usage` 直接退 1 说 busy | 该槽位正在跑任务；只读查询最多等 `AGY_SLOT_LOCK_WAIT_META`（5 秒）。 |
 
