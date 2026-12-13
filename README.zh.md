@@ -18,7 +18,8 @@
 
 ## 从零开始
 
-需要 Linux/macOS、Node 22+，以及有 Antigravity 权限的 Google 账号。
+需要 Node 22+、有 Antigravity 权限的 Google 账号，以及 Linux（`gacc` 依赖 Debian/Ubuntu 的
+`dpkg` 和 `flock`）。macOS 只支持单账号路径。
 
 ### 1. 装 Antigravity CLI
 
@@ -39,15 +40,17 @@ agy --version
 
 ```bash
 git clone https://github.com/xyonium/gacc && cd gacc
-bash deploy-gacc.sh            # 便携 Firefox + 3 个账户，不需要 root
-cd gacc-install
+bash deploy-gacc.sh --accounts 2 --proxy-mode direct   # 装到 ./gaccounts
+cd gaccounts
 
 ./bin/gacc 1                   # 在 1 号账户的浏览器 profile 里登录 Google
-./bin/agsw login 2             # 建槽位 2，登录弹窗指向 gacc 2 号
-./bin/agsw list                # 槽位 + 运行状态
+./bin/agsw new 2               # 建一个空槽位 2
+./bin/agy-acc list             # 槽位 + 登录态
 ```
 
-> 下文都假设你在 gacc 的安装目录里。用 deploy 脚本装就是 `gacc-install/`；原地安装就是仓库根目录。
+> deploy 脚本装到 `./gaccounts`（不是 `gacc-install/`）。无头机器加 `--no-smoke`，否则它的
+> 冒烟测试会去开浏览器窗口。`agsw login N` 会在槽位里拉起 Antigravity **GUI**；只用 CLI 的话
+> 是 `agsw new N` 再 `agy-acc N login`。
 
 只有一个账号的话可以跳过这步——第 5 步把 `command` 写成 `agy` 即可。
 
@@ -64,7 +67,8 @@ cd gacc-install
 > 这些命令在普通 shell 里跑，不要从正在运行的槽位内部跑：`usage`/`models` 也会拿槽位锁，
 > 槽位被占用时 5 秒后直接报 busy（`AGY_SLOT_LOCK_WAIT_META`）。
 
-`usage` 报 `Please sign in` 就是缺 CLI 凭据（只登 Antigravity GUI 不算）。
+`usage` 报 `Please sign in` 就是缺 CLI 凭据（只登 Antigravity GUI 不算）。单账号用户跳过槽位，
+只跑一次 `agy login` 即可。
 
 ### 4. 装这个组合包
 
@@ -77,17 +81,19 @@ dsh plugin --profile web add dsh-subagent-agy-slots
 
 ### 5. 让插件指向你的启动器
 
-写进 profile patch（`~/.dsh/profiles/<profile>/cordis.patch.yml`，或 Plugins 页的 **Add plugin**）：
+先在第 4 步启用组合包，再把这个覆盖写进 profile patch
+（`~/.dsh/profiles/<profile>/cordis.patch.yml`），然后**新开一个会话**——Plugins 页的
+**Add plugin** 只能安装组合包，不能改插件配置：
 
 ```yaml
 - id: subagent-agy
   name: 'dsh-subagent-agy-slots'
   config:
-    command: /home/you/gacc-install/bin/agy-acc   # 单账号就写 agy
+    command: /home/you/gaccounts/bin/agy-acc      # 单账号就写 agy
     defaultSlot: "2"
     slots:
       "2": { model: gemini-4-hydrogen, effort: medium }
-      "4": { model: gemini-4-hydrogen, effort: high }
+      "3": { model: gemini-4-hydrogen, effort: high }   # 用 `./bin/agsw new 3` 建它
 ```
 
 `slots` 下每个 key 会注册成一个 provider（`agy-2`、`agy-4`…），并且必须在 `agy-acc` 里存在对应槽位
@@ -132,6 +138,22 @@ dsh plugin --profile web add dsh-subagent-agy-slots
 
 ---
 
+### 7. 升级与回滚
+
+HMR 只重载**配置**，不会重新加载被替换的包：`dsh plugin ... add <新版本>` 之后，运行中的宿主
+仍在跑旧模块，必须**重启 DSH**，或在 **Plugins → Installed** 里把组合包 **Off → On** 切一次。
+之后新开会话。
+
+```bash
+# 升级
+dsh plugin --profile web add dsh-subagent-agy-slots@0.2.4
+# 然后：重启 DSH，或 Plugins → Installed 里把开关切 Off 再 On
+
+# 回滚（cordis.patch.yml 里的配置会保留）
+dsh plugin --profile web add dsh-subagent-agy-slots@0.2.3
+# 再重启 / 再切一次
+```
+
 ## 配置项
 
 | 字段 | 默认 | 含义 |
@@ -146,7 +168,10 @@ dsh plugin --profile web add dsh-subagent-agy-slots
 | `skipPermissions` | `true` | 加 `--dangerously-skip-permissions`；`plan` 模式除外。 |
 | `timeoutMs` | `1800000` | 单次委派的硬上限（30 分钟）。跑构建/测试的长任务可以调大。 |
 | `sandbox` | `false` | 给 `agy` 传 `--sandbox`。 |
+| `allowExternalCwd` | `false` | `cwd` 必须落在宿主工作区内；只有确实要跨目录时才打开。 |
 | `extraArgs` | `[]` | 追加到 `agy` 的 argv。 |
+| `env` / `slots.<id>.env` | `{}` | 给子进程的额外环境变量（槽位内的值覆盖插件级）。用来设 `AGY_SLOT_LOCK_PER_SLOT`、`AGY_SLOT_LOCK_WAIT`、`AGY_NO_PROXY_EXTRA`。 |
+| `disposeGraceMs` | `5000` | 取消运行时 SIGTERM→SIGKILL 的宽限期。 |
 | `providerPrefix` | `agy` | provider 名字是 `${prefix}-${slot}`。 |
 
 `agy-acc` 由 `AGY_SLOT` 驱动，插件按 provider 设置。槽位 `N` 对应 `$AGSW_HOME/slots/N/home`，
@@ -159,7 +184,7 @@ gacc 的 relay 在跑时还会绑定该账号的出口端口。
 | `description` | ✅ | 3–5 个词，显示在子代理卡片上。 |
 | `prompt` | ✅ | 子代理看不到父对话，把所有信息写进去。 |
 | `slot` | — | 必须是已配置的槽位；没有配置槽位时直接省略。 |
-| `model` | — | 作为 `--model` 传给 agy（如 `gemini-4-hydrogen`；Pro/Ultra 账号还有 `claude-opus-5-5`、`neon`、`carbon`）。想知道某个槽位到底能跑哪些 id，调 `list_antigravity_models`。 |
+| `model` | — | 作为 `--model` 传给 agy（如 `gemini-4-hydrogen`；Pro/Ultra 账号还有 `claude-opus-5-5`、`gemini-4-neon`、`gemini-4-carbon`、`gemini-pro-orchestrator`）。想知道某个槽位到底能跑哪些 id，调 `list_antigravity_models`。 |
 | `effort` | — | `low` / `medium` / `high` / `xhigh` / `max`，作为 `--effort`。 |
 | `mode` | — | `accept-edits` / `auto` / `plan`。`plan` 只读。 |
 | `cwd` | — | 子进程工作目录，相对路径基于父目录。 |
@@ -245,7 +270,29 @@ antigravity 工具
 | 子代理里没有 MCP 工具 | gacc 里 MCP 是显式启用的：`agy-acc mcp init`、填 `etc/agy-mcp.env`，再 `agy-acc mcp sync all`；内网域名要用 `NO_PROXY` 绕过 relay。 |
 | `agy` 在代理后卡住 | `agy` 是 Go 程序：认 `socks5://`，不认 `socks5h://`。 |
 | 槽位显示忙 | 默认一槽位一个 `agy`：设 `AGY_SLOT_LOCK_PER_SLOT=2..N`（gacc）可让同一账号并发，或加槽位；失败现在会以 `category: slot-busy` 报出来，不再是裸的进程退出。 |
+| `category: quota` / “Third-party quota reached” | Claude 等第三方模型有独立额度池。看 `agy-acc <槽位> usage`，换 Gemini 模型/换槽位，或等重置。 |
+| `category: model-selection` | 该账号没有这个模型或没有这个 effort。先 `list_antigravity_models` 查该槽位，再用列表里的组合重试。 |
+| `antigravity: slot "X" does not offer model "Y"` | 预检在启动前就拦下了；消息里点名了有该模型的槽位——换那个 `slot` 重试。 |
+| 找不到启动器 / `command` 不可执行 | 先装 `agy`（`curl -fsSL https://antigravity.google/cli/install.sh | bash`），`agy --version` 通过后**重新加载 profile**——解析发生在挂载时。 |
+| `mode: plan` 下报 `category: permission` / `deniedActions` | plan 是只读的，永远不会带 `--dangerously-skip-permissions`；需要改文件就用 `accept-edits` 或 `auto`。 |
+| 子代理失败但没有任何输出 | 诊断现在会带 CLI 原话（`detail: …`）和槽位号，先读它再决定是否重试。 |
 | `agy-acc N usage` 直接退 1 说 busy | 该槽位正在跑任务；只读查询最多等 `AGY_SLOT_LOCK_WAIT_META`（5 秒）。 |
+
+## 公司推广清单
+
+- **每个工程师优先用单账号模式**（`command: agy`，不写 `slots`）。槽位隔离的是账号，不是安全边界：
+  所有槽位都以同一个 OS 用户运行，带 `--dangerously-skip-permissions` 的子进程可以读到别的槽位的
+  OAuth token 和 MCP 密钥。多账号池化也会撞上 Google 的禁止共享/池化条款——一人一号。
+- **`skipPermissions` 默认是 `true`**，因为无头子进程没法回答权限询问。请把它理解为“子进程可以改
+  工作区、可以跑命令”；跑不可信仓库时用 `sandbox: true`、容器或一次性 checkout。
+- **只读任务**：调用时传 `mode: "plan"`，或在槽位/插件配置里钉死 `mode: plan`——钉死后模型无法覆盖。
+- **`cwd` 默认被限制**在宿主工作区内（除非 `allowExternalCwd: true`），不会因为一个参数跑进 `/etc`
+  或别的槽位 home。
+- **额度是按账号、按模型族算的**：`list_antigravity_models` 列的是账号“能用什么”，不是“还剩多少额度”
+  （Gemini 和 Claude 是分开的池子）。
+- **升级需要重启或把组合包 Off→On 切一次**——见「升级与回滚」。
+- **第一周会看到的诊断**：`category: quota`、`model-selection`、`slot-busy`、`network`、`auth`，
+  每条都带 `slot:` 和 CLI 原话。
 
 ## 相关
 

@@ -4,6 +4,53 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.2.4] - 2026-12-13
+
+Pre-rollout hardening after a security/operations audit and a documentation audit.
+
+### Security
+
+- A model id is validated (`^[A-Za-z0-9][A-Za-z0-9._-]*$`) and passed as `--model=<id>`, so it can no
+  longer smuggle a wrapper control flag (`--shell`, `--slot-login`, `--`) into `agy-acc`'s argv.
+- `extraArgs` may not carry `--dangerously-skip-permissions`/`--mode` in plan mode, and a slot or
+  plugin configured with `mode: plan` can no longer be overridden by a tool call.
+- The `cwd` argument is confined to the host workspace unless `allowExternalCwd: true`.
+- Slot ids are validated at config time (no `../x`), and a numeric `defaultSlot` from YAML is accepted.
+- `list_antigravity_models` now redacts its stderr sample and probe errors with the same rules as the
+  delegation diagnostics; launcher paths are reduced to a basename.
+- Redaction covers JSON-quoted and Go-map `Authorization`, `Basic` payloads, cookie headers, JWTs,
+  OAuth refresh tokens, `ghp_`/`xox`/`AKIA` shapes, token-only URLs, and Windows/`/root` paths.
+
+### Diagnostics
+
+- Terminal errors are classified as `quota` (including "weekly limit"/third-party quota) or `auth`
+  as well as `model-selection`, and network/proxy failures get their own hint.
+- Auth hints are slot-aware (`agy-acc <slot> login` vs `agy login`); the permission hint understands
+  plan mode; process-exit diagnostics carry `slot: <id>`.
+- A missing default `agy` now reports the install instructions (the old branch hid them).
+- The timeout hint is composed inside the 4096-byte diagnostic bound.
+
+### Fixed
+
+- A slot default model's effort suffix no longer leaks onto a model chosen by the call.
+- An effort the cached listing does not advertise is refused before spawn, with the available list.
+- `agy models` runs in the system temp directory, and a table header (`ID\tNAME`) is not a model.
+
+### Packaging
+
+- `locale/{en,zh}.json` and an exported `./icon`, so Installed Plugins shows the proper name and art.
+- The unused `@deepseek-ai/schemastery` dependency is gone.
+- `market/index.json` inlines the icon as a data URI (no `raw.githubusercontent.com` fetch) and lists
+  0.2.4.
+
+### Docs
+
+- Corrected the from-zero `gacc` flow (`./gaccounts`, `--accounts`, `agsw new`, `agy-acc login`),
+  single-account onboarding, the "enable the bundle before patching" order, and the false
+  "Plugins → Add plugin configures the plugin" claim.
+- Added upgrade/rollback, a company rollout checklist, and troubleshooting rows for quota,
+  model/effort mismatch, launcher-not-found, plan-mode permissions, and silent failures.
+
 ## [0.2.3] - 2026-12-12
 
 Follow-up to a real misfire: a session asked slot 7 for `gemini-4-neon` (slot 7 only has

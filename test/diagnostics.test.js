@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { classifyExit, classifyStderr, classifyTerminalError, diagnosticText, exitCodeOf, failureDetail } from '../lib/run.js'
+import { resolveAgyCommand } from '../lib/resolve.js'
 
 test('exit 75 is reported as a busy slot, not a generic process exit', () => {
   assert.equal(classifyExit(75, 'anything'), 'slot-busy')
@@ -38,6 +39,11 @@ test('a model-selection error is classified and its text is kept', () => {
   const error = 'invalid model selection (--model "gemini-4-neon"): model gemini-4-neon is not recognized as a known model in settings\nAvailable models:\n  Gemini 4 Hydrogen (High)'
   assert.equal(classifyTerminalError(error), 'model-selection')
   assert.equal(classifyTerminalError('boom'), '')
+  assert.equal(
+    classifyTerminalError('Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits.'),
+    'quota',
+  )
+  assert.equal(classifyTerminalError('429 Too Many Requests'), 'quota')
   const detail = failureDetail(error)
   assert.match(detail, /^invalid model selection/)
   assert.equal(detail.includes('\n'), false)
@@ -63,4 +69,17 @@ test('failureDetail redacts credentials and paths and keeps code points intact',
   assert.equal(detail.includes('\u001b'), false)
   assert.ok(detail.length <= 321, `detail grew to ${detail.length}`)
   assert.ok(detail.isWellFormed(), 'truncation must not split a surrogate pair')
+})
+
+test('a missing default launcher carries the install instructions', () => {
+  const result = resolveAgyCommand({ command: 'agy', env: { PATH: '/nonexistent' }, home: '/tmp/nohome', probe: () => false })
+  assert.equal(result.ok, false)
+  assert.match(result.error, /Install it with/)
+})
+
+test('a custom missing launcher stays specific', () => {
+  const result = resolveAgyCommand({ command: 'my-agy', env: { PATH: '/nonexistent' }, home: '/tmp/nohome', probe: () => false })
+  assert.equal(result.ok, false)
+  assert.match(result.error, /configured command "my-agy" was not found/)
+  assert.equal(result.error.includes('Install it with'), false)
 })

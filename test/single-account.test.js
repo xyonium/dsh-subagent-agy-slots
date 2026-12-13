@@ -227,7 +227,7 @@ test('non-string env values are dropped instead of crashing spawn', () => {
 test('mode: plan reaches argv as --mode plan and never gets skip-permissions', () => {
   const config = resolveConfig({ command: 'agy', skipPermissions: true })
   const args = buildArgs(config, 'default', 'hi', { mode: 'plan' })
-  assert.deepEqual(args, ['--print=hi', '--output-format', 'stream-json', '--mode', 'plan'])
+  assert.deepEqual(args, ['--print=hi', '--output-format', 'stream-json', '--mode=plan'])
   assert.equal(args.includes('--dangerously-skip-permissions'), false)
 })
 
@@ -235,22 +235,22 @@ test('an effort-suffixed model id wins over the slot default effort', () => {
   const config = resolveConfig({ command: 'agy', slots: { 9: { model: 'gemini-4-hydrogen', effort: 'medium' } } })
   assert.deepEqual(
     buildArgs(config, '9', 'hi', { model: 'gemini-4-hydrogen-xhigh' }),
-    ['--print=hi', '--output-format', 'stream-json', '--model', 'gemini-4-hydrogen', '--effort', 'xhigh', '--dangerously-skip-permissions'],
+    ['--print=hi', '--output-format', 'stream-json', '--model=gemini-4-hydrogen', '--effort=xhigh', '--dangerously-skip-permissions'],
   )
   // An explicit effort still wins, and the suffix is dropped so agy never sees both.
   assert.deepEqual(
     buildArgs(config, '9', 'hi', { model: 'gemini-4-hydrogen-xhigh', effort: 'low' }),
-    ['--print=hi', '--output-format', 'stream-json', '--model', 'gemini-4-hydrogen', '--effort', 'low', '--dangerously-skip-permissions'],
+    ['--print=hi', '--output-format', 'stream-json', '--model=gemini-4-hydrogen', '--effort=low', '--dangerously-skip-permissions'],
   )
   // Family variants that merely look like efforts are not stripped.
   assert.deepEqual(
     buildArgs(config, '9', 'hi', { model: 'gemini-pro-orchestrator-neon' }),
-    ['--print=hi', '--output-format', 'stream-json', '--model', 'gemini-pro-orchestrator-neon', '--effort', 'medium', '--dangerously-skip-permissions'],
+    ['--print=hi', '--output-format', 'stream-json', '--model=gemini-pro-orchestrator-neon', '--effort=medium', '--dangerously-skip-permissions'],
   )
   // A plain model still gets the slot default.
   assert.deepEqual(
     buildArgs(config, '9', 'hi', { model: 'claude-opus-5-5' }),
-    ['--print=hi', '--output-format', 'stream-json', '--model', 'claude-opus-5-5', '--effort', 'medium', '--dangerously-skip-permissions'],
+    ['--print=hi', '--output-format', 'stream-json', '--model=claude-opus-5-5', '--effort=medium', '--dangerously-skip-permissions'],
   )
 })
 
@@ -260,16 +260,56 @@ test('effort precedence follows the layer that supplied the model', () => {
   // Plugin-wide suffixed model must not beat an explicit slot effort.
   assert.deepEqual(
     argv(resolveConfig({ command: 'agy', model: 'gemini-4-hydrogen-xhigh', slots: { 9: { effort: 'low' } } }), '9'),
-    ['--model', 'gemini-4-hydrogen', '--effort', 'low', '--dangerously-skip-permissions'],
+    ['--model=gemini-4-hydrogen', '--effort=low', '--dangerously-skip-permissions'],
   )
   // A slot model's suffix names the effort when the slot sets none.
   assert.deepEqual(
     argv(resolveConfig({ command: 'agy', slots: { 9: { model: 'gemini-4-hydrogen-xhigh' } } }), '9'),
-    ['--model', 'gemini-4-hydrogen', '--effort', 'xhigh', '--dangerously-skip-permissions'],
+    ['--model=gemini-4-hydrogen', '--effort=xhigh', '--dangerously-skip-permissions'],
   )
   // A plugin-wide suffixed model still supplies its effort.
   assert.deepEqual(
     argv(resolveConfig({ command: 'agy', model: 'gemini-4-hydrogen-xhigh' }), 'default'),
-    ['--model', 'gemini-4-hydrogen', '--effort', 'xhigh', '--dangerously-skip-permissions'],
+    ['--model=gemini-4-hydrogen', '--effort=xhigh', '--dangerously-skip-permissions'],
+  )
+})
+
+test('a model id can never be a flag for the wrapper', () => {
+  const config = resolveConfig({ command: 'agy-acc', slots: { 9: {} } })
+  for (const model of ['--shell', '--slot-login', '-x', 'a b']) {
+    assert.throws(
+      () => buildArgs(config, '9', 'hi', { model }),
+      /is not a valid model id/,
+    )
+  }
+  assert.deepEqual(
+    buildArgs(config, '9', 'hi', { model: 'gemini-4-neon' }),
+    ['--print=hi', '--output-format', 'stream-json', '--model=gemini-4-neon', '--dangerously-skip-permissions'],
+  )
+})
+
+test("a slot default model's effort suffix never leaks onto the call model", () => {
+  const config = resolveConfig({ command: 'agy', slots: { 9: { model: 'gemini-4-hydrogen-xhigh' } } })
+  assert.deepEqual(
+    buildArgs(config, '9', 'hi', { model: 'claude-opus-5-5' }),
+    ['--print=hi', '--output-format', 'stream-json', '--model=claude-opus-5-5', '--dangerously-skip-permissions'],
+  )
+})
+
+test('plan mode refuses permission flags smuggled through extraArgs', () => {
+  const config = resolveConfig({
+    command: 'agy',
+    skipPermissions: true,
+    extraArgs: ['--dangerously-skip-permissions', '--verbose'],
+  })
+  assert.throws(() => buildArgs(config, 'default', 'hi', { mode: 'plan' }), /extraArgs may not carry/)
+})
+
+test('a plan-locked slot refuses a caller mode override', () => {
+  const config = resolveConfig({ command: 'agy', slots: { 9: { mode: 'plan' } } })
+  assert.throws(() => buildArgs(config, '9', 'hi', { mode: 'auto' }), /not allowed: this slot runs in plan mode/)
+  assert.deepEqual(
+    buildArgs(config, '9', 'hi', {}).slice(-1),
+    ['--mode=plan'],
   )
 })

@@ -202,7 +202,7 @@ test('unknown slot, bad refresh type, and unresolvable launcher fail loudly', as
   apply(broken, { command: '/nonexistent/gacc/bin/agy-acc', slots: { 2: {} } })
   await assert.rejects(
     broken.tools.get('list_antigravity_models').execute({ slot: '2' }, exec),
-    /antigravity: .*not an executable file/i,
+    /list_antigravity_models: .*not an executable file/i,
   )
 })
 
@@ -376,13 +376,72 @@ test('base and effort-suffixed ids cover one another in both directions', async 
   const ctx = makeCtx('gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n')
   apply(ctx, { command: launcher, defaultSlot: '7', slots: { 7: {} } })
   await ctx.tools.get('list_antigravity_models').execute({ slot: '7' }, exec)
-  for (const model of ['gemini-4-hydrogen', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh']) {
+  for (const model of ['gemini-4-hydrogen', 'gemini-4-hydrogen-low']) {
     await ctx.tools.get('antigravity').execute({ description: 'x', prompt: 'y', model }, exec)
   }
-  assert.equal(ctx.activations.length, 3)
+  assert.equal(ctx.activations.length, 2)
+  // An effort the listing does not advertise is refused, not silently downgraded.
+  await assert.rejects(
+    ctx.tools.get('antigravity').execute(
+      { description: 'x', prompt: 'y', model: 'gemini-4-hydrogen-high' },
+      exec,
+    ),
+    /"high" is not available/,
+  )
   // A truncated base id must not match by prefix.
   await assert.rejects(
     ctx.tools.get('antigravity').execute({ description: 'x', prompt: 'y', model: 'gemini-4' }, exec),
     /does not offer model "gemini-4"/,
   )
+})
+
+test('an effort the model does not offer is refused with the available list', async () => {
+  const opus = [
+    'claude-opus-5-5-low\tClaude Opus 5.5 (Low)',
+    'claude-opus-5-5-medium\tClaude Opus 5.5 (Medium)',
+    'claude-opus-5-5-high\tClaude Opus 5.5 (High)',
+  ].join('\n')
+  const ctx = makeCtx(opus)
+  apply(ctx, { command: launcher, defaultSlot: '9', slots: { 9: {} } })
+  await ctx.tools.get('list_antigravity_models').execute({ slot: '9' }, exec)
+
+  await assert.rejects(
+    ctx.tools.get('antigravity').execute(
+      { description: 'x', prompt: 'y', model: 'claude-opus-5-5', effort: 'xhigh' },
+      exec,
+    ),
+    /offers model "claude-opus-5-5" with effort low \| medium \| high; "xhigh" is not available/,
+  )
+  // A suffixed id names the same unavailable effort.
+  await assert.rejects(
+    ctx.tools.get('antigravity').execute(
+      { description: 'x', prompt: 'y', model: 'claude-opus-5-5-xhigh' },
+      exec,
+    ),
+    /"xhigh" is not available/,
+  )
+  assert.equal(ctx.activations.length, 0)
+
+  await ctx.tools.get('antigravity').execute(
+    { description: 'x', prompt: 'y', model: 'claude-opus-5-5', effort: 'high' },
+    exec,
+  )
+  assert.equal(ctx.activations.length, 1)
+})
+
+test('cwd is confined to the host workspace unless the operator opts out', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { command: launcher, slots: { 9: {} } })
+  const tool = ctx.tools.get('antigravity')
+  await assert.rejects(
+    tool.execute({ description: 'x', prompt: 'y', cwd: '/etc' }, exec),
+    /outside the host workspace/,
+  )
+  await tool.execute({ description: 'x', prompt: 'y', cwd: 'sub/dir' }, exec)
+  assert.equal(ctx.activations.length, 1)
+})
+
+test('invalid slot ids are rejected at config time', () => {
+  const ctx = makeCtx()
+  assert.throws(() => apply(ctx, { command: launcher, slots: { '../evil': {} } }), /must match/)
 })

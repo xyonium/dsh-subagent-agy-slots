@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Antigravity 子代理（agy 多槽位）",
+    "description": "把任务委派给官方 Google Antigravity CLI，每次调用可选账号槽位、模型与推理强度，并可按槽位实时发现可用模型。"
+  }
+}

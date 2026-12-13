@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Antigravity Subagent (agy slots)",
+    "description": "Delegate to the official Google Antigravity CLI with per-call account slot, model and reasoning effort, plus live per-slot model discovery."
+  }
+}

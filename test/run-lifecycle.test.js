@@ -104,7 +104,7 @@ test('a terminal ERROR frame surfaces the CLI sentence and the slot', async () =
   assert.match(result.diagnostic, /category: model-selection/)
   assert.match(result.diagnostic, /slot: 7/)
   assert.match(result.diagnostic, /detail: invalid model selection/)
-  assert.match(result.diagnostic, /retry on one that lists it/)
+  assert.match(result.diagnostic, /retry with a listed combination/)
   assert.equal(result.diagnostic.includes('\n'), false)
 })
 

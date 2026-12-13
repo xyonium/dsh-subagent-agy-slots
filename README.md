@@ -19,7 +19,8 @@ slots, each with its own `$HOME` and egress.
 
 ## Quick start from zero
 
-You need Linux/macOS, Node 22+, and a Google account with Antigravity access.
+You need Node 22+, a Google account with Antigravity access, and Linux (the `gacc` slot manager
+needs Debian/Ubuntu `dpkg` + `flock`). macOS works for the single-account path only.
 
 ### 1. Install the Antigravity CLI
 
@@ -43,16 +44,17 @@ per-account egress for you:
 
 ```bash
 git clone https://github.com/xyonium/gacc && cd gacc
-bash deploy-gacc.sh            # portable Firefox + 3 accounts, no root needed
-cd gacc-install
+bash deploy-gacc.sh --accounts 2 --proxy-mode direct   # installs into ./gaccounts
+cd gaccounts
 
 ./bin/gacc 1                   # sign in to Google in account 1's browser profile
-./bin/agsw login 2             # create slot 2; the login popup is pointed at gacc account 2
-./bin/agsw list                # slot list + running state
+./bin/agsw new 2               # create an empty slot 2
+./bin/agy-acc list             # slots + login state
 ```
 
-> Everything below assumes the gacc install directory. If you cloned gacc and ran the deploy
-> script, that is `gacc-install/`; if you installed in place, it is the repository root.
+> The deploy script writes `./gaccounts` (not `gacc-install/`). On a headless machine add
+> `--no-smoke`, or its smoke test will try to open a browser window. `agsw login N` launches the
+> Antigravity **GUI** in slot N; for the CLI only, use `agsw new N` and then `agy-acc N login`.
 
 Skip this step if one account is enough — then use `command: agy` in step 5 instead of `agy-acc`.
 
@@ -71,7 +73,7 @@ Log in once per slot:
 > lock and fail after 5 s with "slot busy" while another `agy` holds it (`AGY_SLOT_LOCK_WAIT_META`).
 
 `usage` failing with `Please sign in` means the CLI token is missing (logging in to the Antigravity
-GUI is not enough).
+GUI is not enough). Single-account users skip the slots and run `agy login` once instead.
 
 ### 4. Install this bundle
 
@@ -85,18 +87,19 @@ façade; selecting the bundle is a separate step (the Plugins page, or `plugin_m
 
 ### 5. Point the plugin at your launcher
 
-Add to the profile patch (`~/.dsh/profiles/<profile>/cordis.patch.yml`, or the profile's
-**Plugins → Add plugin** flow):
+First enable the bundle (step 4), then add this override to the profile patch
+(`~/.dsh/profiles/<profile>/cordis.patch.yml`) and open a **new session** — the Web UI's
+**Plugins → Add plugin** flow only installs bundles, it cannot edit plugin config:
 
 ```yaml
 - id: subagent-agy
   name: 'dsh-subagent-agy-slots'
   config:
-    command: /home/you/gacc-install/bin/agy-acc   # or just `agy` for a single account
+    command: /home/you/gaccounts/bin/agy-acc      # or just `agy` for a single account
     defaultSlot: "2"
     slots:
       "2": { model: gemini-4-hydrogen, effort: medium }
-      "4": { model: gemini-4-hydrogen, effort: high }
+      "3": { model: gemini-4-hydrogen, effort: high }   # create it with `./bin/agsw new 3`
 ```
 
 Each key under `slots` becomes a provider (`agy-2`, `agy-4`, …) and must exist as a slot in
@@ -144,6 +147,22 @@ completion notice, exactly like `subagent_codex` / `subagent_claude_code`.
 
 ---
 
+### 7. Upgrade and roll back
+
+HMR reloads **configuration**, not a replaced package: after `dsh plugin ... add <new version>` the
+running host keeps executing the old module until you either restart DSH or toggle the bundle
+**Off → On** in **Plugins → Installed**. Open a new session afterwards.
+
+```bash
+# upgrade
+dsh plugin --profile web add dsh-subagent-agy-slots@0.2.4
+# then: restart DSH, or Plugins → Installed → toggle the bundle Off and On
+
+# roll back to the previous release (config in cordis.patch.yml is preserved)
+dsh plugin --profile web add dsh-subagent-agy-slots@0.2.3
+# restart / toggle again
+```
+
 ## Configuration reference
 
 | Key | Default | Meaning |
@@ -158,7 +177,10 @@ completion notice, exactly like `subagent_codex` / `subagent_claude_code`.
 | `skipPermissions` | `true` | Adds `--dangerously-skip-permissions` — except in `plan` mode, which never gets it. |
 | `timeoutMs` | `1800000` | Hard limit for one delegation (30 min). Raise it for build+test tasks. |
 | `sandbox` | `false` | Passes `--sandbox` to `agy`. |
+| `allowExternalCwd` | `false` | The `cwd` argument must stay inside the host workspace; set this only to allow another tree. |
 | `extraArgs` | `[]` | Appended to the `agy` argv. |
+| `env` / `slots.<id>.env` | `{}` | Extra environment for every child (per-slot merges over plugin-wide). Use it for `AGY_SLOT_LOCK_PER_SLOT`, `AGY_SLOT_LOCK_WAIT`, `AGY_NO_PROXY_EXTRA`. |
+| `disposeGraceMs` | `5000` | Grace period for the SIGTERM→SIGKILL ladder when a run is cancelled. |
 | `providerPrefix` | `agy` | Provider names become `${prefix}-${slot}`. |
 
 `agy-acc` is driven by `AGY_SLOT`; the plugin sets it per provider. Slot `N` maps to
@@ -171,7 +193,7 @@ completion notice, exactly like `subagent_codex` / `subagent_claude_code`.
 | `description` | ✅ | 3–5 words, shown on the subagent card. |
 | `prompt` | ✅ | The child cannot see the parent conversation — put everything in here. |
 | `slot` | — | Must be a configured slot. Omit it entirely when the profile configures no slots. |
-| `model` | — | Passed as `--model` (e.g. `gemini-4-hydrogen`; Pro/Ultra accounts also see `claude-opus-5-5`, `neon`, `carbon`). Call `list_antigravity_models` to see the exact ids one slot can run. |
+| `model` | — | Passed as `--model` (e.g. `gemini-4-hydrogen`; Pro/Ultra accounts also see `claude-opus-5-5`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-pro-orchestrator`). Call `list_antigravity_models` to see the exact ids one slot can run. |
 | `effort` | — | `low` / `medium` / `high` / `xhigh` / `max`, passed as `--effort`. |
 | `mode` | — | `accept-edits` / `auto` / `plan`. `plan` is read-only. |
 | `cwd` | — | Child working directory; relative paths resolve against the parent's. |
@@ -235,7 +257,8 @@ Calling `startActivation` directly skips that preflight while keeping every suba
 - Registering a fake LLM provider to pass that check pollutes the model picker and the route
   allow-list — not worth it for a per-call knob.
 
-One `antigravity` tool with three arguments is the smallest thing that keeps the seam intact.
+Two tools — `antigravity` for delegations and `list_antigravity_models` for discovery — are the
+smallest surface that keeps the seam intact.
 
 ## Terms, safety, concurrency
 
@@ -264,7 +287,32 @@ Practical consequences:
 | MCP tools missing inside the child | MCP is opt-in in gacc: `agy-acc mcp init`, fill `etc/agy-mcp.env`, then `agy-acc mcp sync all`. Internal hosts must bypass the relay via `NO_PROXY`. |
 | `agy` hangs behind a proxy | `agy` is Go: it accepts `socks5://` but not `socks5h://`. |
 | Slot "busy" for minutes | One `agy` per slot by default: set `AGY_SLOT_LOCK_PER_SLOT=2..N` (gacc) to allow concurrent runs on one account, or add another slot. The failure now arrives as `category: slot-busy`, not a bare process exit. |
-| `agy-acc N usage` exits 1 with "busy" | the slot is running a task; read-only queries wait `AGY_SLOT_LOCK_WAIT_META` (5 s) only. |
+| `agy-acc N usage` exits 75 with "busy" | the slot is running a task; read-only queries wait `AGY_SLOT_LOCK_WAIT_META` (5 s) only. |
+| `category: quota` / "Third-party quota reached" | Claude/third-party models have their own pool. Check `agy-acc <slot> usage`; switch to a Gemini model or another slot, or wait for the reset. |
+| `category: model-selection` | That account does not offer the model/effort. Call `list_antigravity_models` for the slot and retry with a listed id. |
+| `antigravity: slot "X" does not offer model "Y"` | Preflight refused before spawning. The message names the slot that does list it — retry with that `slot`. |
+| Launcher not found / `command` not executable | Install `agy` (`curl -fsSL https://antigravity.google/cli/install.sh | bash`), verify `agy --version`, then **reload the profile** — resolution happens at mount time. |
+| `category: permission` with `deniedActions` in `mode: plan` | Plan mode is read-only and never gets `--dangerously-skip-permissions`; use `mode: accept-edits` or `auto` when the child must change files. |
+| A run failed but the child printed nothing | The diagnostic now carries the CLI's own sentence (`detail: …`) and the slot; read it before retrying. |
+
+## Company rollout checklist
+
+- **Prefer single-account mode per engineer** (`command: agy`, no `slots`). Slots isolate accounts, not
+  security: every slot runs as the same OS user, so a child with `--dangerously-skip-permissions`
+  can read other slots' OAuth tokens and MCP secrets. Multi-account pooling also runs into Google's
+  no-credential-pooling rules — keep one account per person.
+- **`skipPermissions` defaults to `true`** because a headless child cannot answer permission
+  prompts. Treat that as "the child may edit the workspace and run commands". Use `sandbox: true`,
+  a container, or a disposable checkout for untrusted repositories.
+- **Read-only work**: pass `mode: "plan"`, or pin `mode: plan` in the slot/plugin config — a pinned
+  plan mode cannot be overridden by a tool call.
+- **`cwd` is confined** to the host workspace unless `allowExternalCwd: true`; the child never gets to
+  wander into `/etc` or another slot's home through this argument.
+- **Quota is per account and per model family.** `list_antigravity_models` lists what the account
+  *offers*, not what still has quota (Gemini and Claude buckets drain separately).
+- **Upgrades need a restart or a bundle Off→On toggle** — see *Upgrade and roll back*.
+- **Review the diagnostics you will see in week one**: `category: quota`, `model-selection`,
+  `slot-busy`, `network`, `auth`. Each carries a `slot:` label and the CLI's own sentence.
 
 ## Related
 
